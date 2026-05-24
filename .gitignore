@@ -103,7 +103,8 @@ pip-delete-this-directory.txt
 .ruff_cache/
 
 workspace/
-docs/
+docs/*
+!docs/SETUP.md
 
 # Runtime generated agent configs (keep basic_agents only)
 configs/agents/*.yaml

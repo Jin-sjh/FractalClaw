@@ -406,3 +406,83 @@ models:
     max_output_tokens: 4096
     description: "Moonshot V1 32K，月之暗面大模型，中等上下文"
     enabled: true
+
+  # ----------------------------------------------------------------------
+  # MiMo (provider: other) — registered as placeholders so that the model
+  # ids referenced in `.env` (DEFAULT_MODEL=mimo-v2.5 etc.) appear in the
+  # model registry. Capabilities are intentionally set to a low baseline
+  # (5) and pricing to 0.001 so these entries do NOT outrank purpose-built
+  # models such as `deepseek-coder` in the smart-selection logic. The real
+  # endpoint is injected at runtime by ProviderPool via OPENAI_API_BASE.
+  # ----------------------------------------------------------------------
+  - id: mimo-v2.5
+    name: mimo-v2.5
+    provider: other
+    api_key_env: "OPENAI_API_KEY"
+    tags:
+      - text
+      - chat
+    api_config:
+      base_url: ""
+    pricing:
+      input_price_per_1k: 0.001
+      output_price_per_1k: 0.001
+      currency: USD
+    capabilities:
+      reasoning: 5
+      coding: 5
+      creativity: 5
+      analysis: 5
+      instruction_following: 5
+    context_window: 128000
+    max_output_tokens: 4096
+    description: "MiMo v2.5 占位条目，实际端点通过 OPENAI_API_BASE 注入"
+    enabled: true
+
+  - id: mimo-v2.5-pro
+    name: mimo-v2.5-pro
+    provider: other
+    api_key_env: "OPENAI_API_KEY"
+    tags:
+      - text
+      - reasoning
+    api_config:
+      base_url: ""
+    pricing:
+      input_price_per_1k: 0.001
+      output_price_per_1k: 0.001
+      currency: USD
+    capabilities:
+      reasoning: 5
+      coding: 5
+      creativity: 5
+      analysis: 5
+      instruction_following: 5
+    context_window: 128000
+    max_output_tokens: 4096
+    description: "MiMo v2.5 Pro 占位条目，实际端点通过 OPENAI_API_BASE 注入"
+    enabled: true
+
+  - id: mimo-v2-omni
+    name: mimo-v2-omni
+    provider: other
+    api_key_env: "OPENAI_API_KEY"
+    tags:
+      - multimodal
+      - chat
+    api_config:
+      base_url: ""
+    pricing:
+      input_price_per_1k: 0.001
+      output_price_per_1k: 0.001
+      currency: USD
+    capabilities:
+      reasoning: 5
+      coding: 5
+      creativity: 5
+      analysis: 5
+      instruction_following: 5
+    context_window: 128000
+    max_output_tokens: 4096
+    description: "MiMo v2 Omni 占位条目，实际端点通过 OPENAI_API_BASE 注入"
+    enabled: true

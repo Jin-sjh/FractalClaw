@@ -51,7 +51,13 @@ from fractalclaw.agent.config_generator import AgentConfigGenerator
 from fractalclaw.agent.loader import ConfigLoader
 from fractalclaw.scheduler import Scheduler, SchedulerConfig, TaskPriority
 from fractalclaw.scheduler.agent_workspace import AgentWorkspaceManager, WorkDocument
-from fractalclaw.llm import LLMConfig, OpenAICompatibleProvider
+from fractalclaw.llm import (
+    LLMConfig,
+    Message,
+    MessageRole,
+    OpenAICompatibleProvider,
+)
+from fractalclaw.llm.response_parser import extract_json_from_llm_response
 
 
 def clear_screen():
@@ -283,6 +289,24 @@ class FractalClawApp:
 
         context_aware_input = self._build_context_aware_input(user_input)
 
+        self.spinner.phase = "triage"
+        self.spinner.current_words = ["Classifying input...", "Detecting intent type..."]
+        self.spinner.is_spinning = True
+        t_triage = time.time()
+        triage = await self._classify_input(user_input, context_aware_input)
+        logger.info(f"[perf] input_triage: {time.time() - t_triage:.2f}s")
+        self.spinner.is_spinning = False
+
+        if triage.get("type") == "chitchat":
+            reply = (triage.get("reply") or "").strip() or "你好呀，有什么我可以帮你的吗？"
+            self._display_chitchat_reply(reply)
+            logger.info(f"[perf] total(chitchat): {time.time() - total_start:.2f}s")
+            return AgentResult(
+                success=True,
+                output=reply,
+                metadata={"chitchat": True},
+            )
+
         t0 = time.time()
         intent_result = await self._analyze_intent_with_confirmation(context_aware_input)
         logger.info(f"[perf] intent_analysis: {time.time() - t0:.2f}s")
@@ -358,6 +382,78 @@ class FractalClawApp:
         context_parts.append(last_result_info)
         context_parts.append(f"\n[用户新输入]: {user_input}")
         return "\n".join(context_parts)
+
+    async def _classify_input(self, user_input: str, context_aware_input: str) -> dict:
+        """对用户输入做轻量级分类，区分闲聊/无效输入与真实任务。
+
+        返回:
+            dict: {"type": "chitchat"|"task", "reply": Optional[str]}
+                - chitchat: 闲聊或无意义输入（如 "hello"、"你好"、"在吗"、单字符等），
+                  此时 reply 为给用户的简短回复。
+                - task: 真实可执行的任务，需要进入意图识别流程。
+        """
+        provider = self.provider
+        if provider is None:
+            return {"type": "task"}
+
+        history_snippet = ""
+        if self._conversation_history:
+            recent = self._conversation_history[-4:]
+            history_snippet = "\n".join(
+                f"{'用户' if t['role'] == 'user' else '助手'}: {t['content'][:120]}"
+                for t in recent
+            )
+
+        system_prompt = (
+            "你是 FractalClaw 的输入分流器。你的唯一职责：判断用户最新输入是\"闲聊/无意义输入\"还是\"真实可执行任务\"。\n\n"
+            "判定规则：\n"
+            "1. 闲聊(chitchat)：问候(hello/你好/hi)、寒暄、感谢、告别、表情、单字符、无意义重复字符、"
+            "对系统能力的纯粹询问(\"你是谁\"、\"你能做什么\")、情绪表达、不含明确执行目标的对话。\n"
+            "2. 任务(task)：用户表达了一个具体的、可被 Agent 执行的目标，例如写代码、写文件、查资料、"
+            "调研、生成内容、分析数据、修改项目、跑命令等，即便表述简短只要意图明确。\n"
+            "3. 模糊优先判 task；只有当输入明显不是在请求执行某事时才判 chitchat。\n"
+            "4. 当 type=chitchat 时，必须用中文给出 1-2 句自然、友好、简短的回答。"
+            "若用户在问能力，要简介一句 FractalClaw 能拆解任务并自主执行；并邀请用户描述具体任务。\n"
+            "5. 当 type=task 时，reply 留空字符串。\n\n"
+            "严格只输出如下 JSON，不要多余文字、不要 markdown 代码块：\n"
+            "{\"type\": \"chitchat\"|\"task\", \"reply\": \"...\"}"
+        )
+
+        user_payload = (
+            (f"[最近对话历史]\n{history_snippet}\n\n" if history_snippet else "")
+            + f"[用户最新输入]\n{user_input}"
+        )
+
+        messages = [
+            Message(role=MessageRole.SYSTEM, content=system_prompt),
+            Message(role=MessageRole.USER, content=user_payload),
+        ]
+        cfg = LLMConfig(
+            model=self.llm_config.model if self.llm_config else "",
+            temperature=0.2,
+            max_tokens=300,
+            stream=False,
+        )
+
+        try:
+            response = await provider.complete(messages, cfg)
+            parsed = extract_json_from_llm_response(response.content) or {}
+            input_type = str(parsed.get("type", "")).strip().lower()
+            if input_type not in ("chitchat", "task"):
+                return {"type": "task"}
+            reply = str(parsed.get("reply", "") or "").strip()
+            return {"type": input_type, "reply": reply}
+        except Exception as exc:
+            logger.warning(f"[triage] classification failed, fallback to task: {exc}")
+            return {"type": "task"}
+
+    def _display_chitchat_reply(self, reply: str) -> None:
+        """以轻量样式打印闲聊回复，不展示任务面板。"""
+        cprint()
+        for line in reply.splitlines() or [reply]:
+            cprint(f"  \033[38;5;141m✦\033[0m \033[38;5;255m{line}\033[0m")
+        cprint()
+        cprint(f"  \033[38;5;242m── 想让我做点什么？直接描述任务即可，例如：\"在桌面新建 hello.txt 写入今天日期\" ──\033[0m\n")
 
     async def _analyze_intent(self, user_input: str) -> dict:
         """调用意图识别Agent分析用户输入"""
@@ -720,16 +816,22 @@ class FractalClawApp:
                         })
 
                     if result.success:
-                        cprint(f"  \033[38;5;141m❯\033[0m \033[38;5;250m任务已完成！\033[0m")
-                        if result.output:
-                            lines = result.output.strip().split('\n')
-                            for line in lines[:10]:
-                                cprint(f"    {line}")
-                            if len(lines) > 10:
-                                cprint(f"    ... (共 {len(lines)} 行)")
-                        cprint(f"\n  \033[38;5;242m───────────────────────────────────────────────\033[0m")
-                        cprint(f"  \033[38;5;51m输入下一条指令继续，或 /new 开启新会话\033[0m")
-                        cprint(f"  \033[38;5;242m───────────────────────────────────────────────\033[0m\n")
+                        is_chitchat = bool(result.metadata and result.metadata.get("chitchat"))
+                        if is_chitchat:
+                            cprint(f"  \033[38;5;242m───────────────────────────────────────────────\033[0m")
+                            cprint(f"  \033[38;5;51m输入下一条指令继续，或 /new 开启新会话\033[0m")
+                            cprint(f"  \033[38;5;242m───────────────────────────────────────────────\033[0m\n")
+                        else:
+                            cprint(f"  \033[38;5;141m❯\033[0m \033[38;5;250m任务已完成！\033[0m")
+                            if result.output:
+                                lines = result.output.strip().split('\n')
+                                for line in lines[:10]:
+                                    cprint(f"    {line}")
+                                if len(lines) > 10:
+                                    cprint(f"    ... (共 {len(lines)} 行)")
+                            cprint(f"\n  \033[38;5;242m───────────────────────────────────────────────\033[0m")
+                            cprint(f"  \033[38;5;51m输入下一条指令继续，或 /new 开启新会话\033[0m")
+                            cprint(f"  \033[38;5;242m───────────────────────────────────────────────\033[0m\n")
                     else:
                         cprint(f"  \033[31m❯ 任务执行失败: {result.error or '未知错误'}\033[0m")
                         cprint(f"\n  \033[38;5;242m可输入修正指令重试，或 /new 开启新会话\033[0m\n")
