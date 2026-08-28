@@ -35,34 +35,181 @@ Unlike flat agent orchestration frameworks, FractalClaw treats **delegation as a
 
 ## Architecture
 
+FractalClaw is organized as **5 vertical layers** (Entry → Scheduler → Agent Tree → Plan & Governance) plus **4 cross-cutting subsystems** (LLM, Memory, Tools, Monitor) and a **Configuration layer**. Every node in the agent tree is a full `BaseAgent` running the same Plan-ReAct loop — that is what makes the topology *fractal*.
+
+> For deep-dive, full subsystem descriptions and 6 mermaid diagrams, see **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
+### Layered Overview
+
+```mermaid
+flowchart TB
+    subgraph L0["Configs"]
+        CFG["settings.yaml · models.yaml<br/>basic_agents/ · agents/"]
+    end
+    subgraph L1["Entry"]
+        CLI["Typer CLI<br/>fractal config/run/task/list/workspace/monitor"]
+        APP["FractalClawApp (REPL)"]
+        MONS["Monitor WS / Web Server"]
+    end
+    subgraph L2["Scheduler"]
+        SCH["Scheduler · TaskProject"]
+        AWM["AgentWorkspaceManager<br/>(isolation + smart aggregation)"]
+    end
+    subgraph L3["Agent Tree"]
+        ROOT["Root BaseAgent"]
+        FACT["AgentFactory"]
+        TREE["AgentTree"]
+        KIDS["Coordinator / Worker / Specialist<br/>(recursively spawned)"]
+    end
+    subgraph L4["Plan & Governance"]
+        PM["PlanManager · Plan / Task"]
+        GOV["DelegationGovernance"]
+        EXE["PlanExecutionEngine (Wave)"]
+    end
+    subgraph L5["Cross-cutting"]
+        LLM["LLMEngine + ProviderPool<br/>SmartModelSelector + ModelRouter"]
+        MEM["MemoryManager<br/>Working/Session/DailyLog/Global/Sharing"]
+        TLS["ToolRegistry + ToolManager<br/>builtin / mcp / skills"]
+        MON["EventCollector + FractalTree"]
+    end
+
+    CLI --> APP --> SCH --> AWM --> ROOT
+    FACT --> ROOT
+    FACT --> KIDS
+    ROOT --> TREE
+    KIDS --> TREE
+    ROOT --> PM
+    ROOT --> GOV --> FACT
+    ROOT --> EXE
+    PM --> EXE
+    EXE --> KIDS
+    ROOT -.uses.-> LLM
+    ROOT -.uses.-> MEM
+    ROOT -.uses.-> TLS
+    ROOT -.emits.-> MON
+    KIDS -.uses.-> LLM
+    KIDS -.uses.-> MEM
+    KIDS -.uses.-> TLS
+    KIDS -.emits.-> MON
+    L0 -.loaded by.-> APP
+    L0 -.loaded by.-> FACT
+    MONS --> MON
 ```
-┌─────────────────────────────────────────────────────────┐
-│                     CLI / REPL                          │
-│                  (fractal run / config)                  │
-├─────────────────────────────────────────────────────────┤
-│                   FractalClawApp                        │
-│         Intent Recognition → Workspace Setup            │
-│         → Config Generation → Execution                 │
-├─────────────────────────────────────────────────────────┤
-│                    Scheduler                            │
-│          Task Projects · Agent Workspace                │
-├─────────────────────────────────────────────────────────┤
-│                  Agent Tree (Root)                      │
-│  ┌──────────┐  ┌──────────┐  ┌──────────┐             │
-│  │ Child A  │  │ Child B  │  │ Child C  │  ...        │
-│  │ ┌──────┐ │  │          │  │ ┌──────┐ │             │
-│  │ │Sub A'│ │  │          │  │ │Sub C'│ │             │
-│  │ └──────┘ │  │          │  │ └──────┘ │             │
-│  └──────────┘  └──────────┘  └──────────┘             │
-├─────────────────────────────────────────────────────────┤
-│  Plan-ReAct Loop: Plan → Execute → Evaluate → Reflect  │
-│                    ↺ Replan (if needed)                 │
-├─────────────────────────────────────────────────────────┤
-│  LLM Engine │ Memory Manager │ Tool Manager │ Monitor  │
-│  (Circuit   │ (Working/      │ (Builtin/    │ (Events/ │
-│   Breaker)  │  Session/Log)  │  MCP/Skills) │  WS/Web)│
-└─────────────────────────────────────────────────────────┘
+
+### Fractal Agent Tree
+
+Each node is itself a `BaseAgent` that can spawn further sub-agents — until governance rules (max depth, delegation budgets, fingerprint dedup, no-benefit split) say stop.
+
+```mermaid
+graph TB
+    R["Root (depth=0)"]
+    A["Coordinator A (d=1)"]
+    B["Worker B (d=1)"]
+    C["Specialist C (d=1)"]
+    A1["Worker A1 (d=2)"]
+    A2["Specialist A2 (d=2)"]
+    C1["Worker C1 (d=2)"]
+    A1a["Worker A1a (d=3)"]
+
+    R --> A
+    R --> B
+    R --> C
+    A --> A1
+    A --> A2
+    C --> C1
+    A1 --> A1a
+
+    classDef root fill:#fef3c7,stroke:#d97706,stroke-width:2px
+    classDef coord fill:#dbeafe,stroke:#2563eb
+    classDef worker fill:#dcfce7,stroke:#16a34a
+    classDef spec fill:#fce7f3,stroke:#db2777
+    class R root
+    class A coord
+    class B,A1,C1,A1a worker
+    class C,A2 spec
 ```
+
+### Plan-ReAct Loop
+
+Every `BaseAgent` runs the same five-state loop. Replan is bounded by `max_replan_attempts`.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Plan
+    Plan: Plan<br/>Phase1 LLM decides delegation<br/>Phase2 code assembles plan
+    Execute: Execute<br/>PlanExecutionEngine (Wave)
+    Evaluate: Evaluate<br/>LLM checks goal completion
+    Reflect: Reflect<br/>(optional self-reflection)
+    Replan: Replan<br/>with failure context
+
+    Plan --> Execute
+    Execute --> Evaluate
+    Evaluate --> Reflect: success
+    Evaluate --> Replan: failure
+    Reflect --> [*]
+    Replan --> Plan: attempts remain
+    Replan --> [*]: budget exhausted
+```
+
+### Delegation Sequence
+
+How a parent agent decides to spawn a child, runs it, and aggregates results back:
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant P as BaseAgent (Parent)
+    participant Gov as DelegationGovernance
+    participant Gen as AgentConfigGenerator
+    participant Val as ConfigValidator
+    participant Fact as AgentFactory
+    participant C as BaseAgent (Child)
+    participant Mem as MemorySharing
+    participant Mon as EventCollector
+
+    P->>P: Plan Phase1 (LLM)
+    P->>Gov: judge(SubAgentRequirement)
+    Gov-->>P: GovernanceDecision
+    P->>Gen: generate AgentConfig (LLM)
+    Gen-->>P: AgentConfig
+    P->>Val: validate(config)
+    Val-->>P: OK
+    P->>Fact: spawn(child_config)
+    Fact->>C: create + isolated workspace
+    P->>Mem: SharedMemoryPacket → child
+    P->>Mon: emit AGENT_SPAWNED
+    C->>C: Plan-ReAct loop (recursive)
+    C-->>P: AgentResult + artifacts
+    P->>Mem: aggregate child memory upward
+    P->>Mon: emit DELEGATION_RESULT
+    P->>P: Evaluate / Reflect / Replan?
+```
+
+### Wave-Based Execution
+
+`PlanExecutionEngine` slices a `Plan` into waves; tasks marked `parallel_safe=True` with non-overlapping `write_scope` run concurrently inside the same wave.
+
+```mermaid
+flowchart LR
+    subgraph W1["Wave 1 (parallel)"]
+        T1["Task A<br/>write_scope=src/api/"]
+        T2["Task B<br/>write_scope=src/db/"]
+        T3["Task C<br/>(serial, isolated)"]
+    end
+    subgraph W2["Wave 2"]
+        T4["Task D<br/>depends on A<br/>write_scope=tests/api/"]
+        T5["Task E<br/>depends on B<br/>write_scope=tests/db/"]
+    end
+    subgraph W3["Wave 3 (serial)"]
+        T6["Task F<br/>depends on D,E<br/>write_scope=docs/"]
+    end
+    T1 --> T4
+    T2 --> T5
+    T4 --> T6
+    T5 --> T6
+```
+
+> Conflicting tasks (overlapping `write_scope`) are auto-serialized even when both are `parallel_safe`.
 
 ## Core Concepts
 

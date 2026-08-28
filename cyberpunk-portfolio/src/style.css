@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+:root {
+  --color-bg: #000000;
+  --color-neon-pink: #FF2E93;
+  --color-neon-cyan: #00F0FF;
+  --color-white: #FFFFFF;
+  --color-gray-text: #94A3B8;
+  --color-dark-gray: #52525B;
+  --color-card-bg: #0A0A12;
+  --color-card-border: rgba(26, 26, 38, 0.8);
+  --color-desc: #71717A;
+  --color-footer: #3F3F46;
+  --color-footer-link: #52525B;
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  background-color: var(--color-bg);
+  color: var(--color-white);
+  overflow-x: hidden;
+}
+
+@layer base {
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
+  }
+}
