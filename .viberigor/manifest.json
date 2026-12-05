@@ -1,0 +1,40 @@
+{
+  "targets": [
+    {
+      "agent": "claude-code",
+      "entry": "CLAUDE.md"
+    }
+  ],
+  "paths": {
+    "index": ".viberigor/README.md",
+    "state": ".viberigor/state/workflow-state.md",
+    "workflow": ".viberigor/workflow/engineering.md",
+    "engine": ".viberigor/workflow/engine.md",
+    "templates": ".viberigor/workflow/templates",
+    "rules": ".viberigor/rules/project.md",
+    "projectArtifacts": ".viberigor/artifacts/project",
+    "changes": ".viberigor/changes",
+    "specs": ".viberigor/specs"
+  },
+  "files": {
+    ".viberigor/README.md": "sha256:894159a0475c20d8315d8f47e6b489d06b91e28aea58da9ebc71aeede889289f",
+    ".viberigor/workflow/engineering.md": "sha256:3a8fef00594b1b00a40741fb29558cdd0c10163f0629eed775e2a560e075bbae",
+    ".viberigor/workflow/engine.md": "sha256:5dc1a9c18cd3645ead5e030422781303a12fa7f2109477d099eef4f734f1593e",
+    ".viberigor/workflow/templates/architecture-template.md": "sha256:43f333ac1a6c2492ed605be16eba89ecfd2566dc8e18862c64c5c304008f02ce",
+    ".viberigor/workflow/templates/baseline-template.md": "sha256:21ef43da9e56f870676ac5800ad1dee91ac53472d4f974d425f4b52e39465417",
+    ".viberigor/workflow/templates/knowledge-template.md": "sha256:b0b6191ce9b14d3d883abed0ea5a6dbfafb3ad0b730c8adb83d78ea990964624",
+    ".viberigor/workflow/templates/overview-template.md": "sha256:34e713ae2ae2e557c67f131cac5ab0bf29119a16c4dc3ffe6fea38c62e794185",
+    ".viberigor/workflow/templates/pr-template.md": "sha256:1c65887f184ed0b75ffec550f98a5bfd3c0a8b8c6dfcdc5b1985db9760175cae",
+    ".viberigor/workflow/templates/verification-template.md": "sha256:ea81ba830a02211eb7491c7c38c100fd1f6de364001976ca198e70f052f12ea1",
+    ".viberigor/rules/project.md": "sha256:1b7fc5015b6aff21dfe2beb7cb5c530348b464f10fe571525b328b000e148cdb",
+    ".viberigor/rules/scopes/agent.md": "sha256:fb206978f9628a48f1fd6a3b570bc35591ef00254671bc5a4d6ef8323a08c488",
+    ".viberigor/rules/scopes/llm.md": "sha256:396f2f3464ea57b9f3f2091e4c4d117c6eac1df9c3f542c9dad292595fa50ecf",
+    ".viberigor/rules/scopes/cyberpunk-portfolio.md": "sha256:f527846140902b3e5e8f202b0d64417465a733aee765356b1da8e479781adc35",
+    ".viberigor/rules/topics/git.md": "sha256:b6d8a59e438360703c7a32079c9ca77af87e98a2bf35650a131ca10adba42001",
+    ".claude/rules/agent.md": "sha256:4067df2d07e3db7bd6bcf4f8bd62f5813b5222f4a189a31db1fcd01493382771",
+    ".claude/rules/llm.md": "sha256:126c1a45bf2343e6f8eaba75e28e86009d238c345aea43181471865ba61caa57",
+    ".claude/rules/cyberpunk-portfolio.md": "sha256:1390ae095818fcc79cda472bddae81eea73fe97dc1a2a7f83ed59ac44a20129f",
+    "CLAUDE.md#viberigor": "sha256:d9738ac870e32674d16163db04074e0a71a0279dc849fb35ffa8510f36aea712"
+  },
+  "version": "0.5.0"
+}
