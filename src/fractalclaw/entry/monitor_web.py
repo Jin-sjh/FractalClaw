@@ -174,7 +174,7 @@ def main():
     args = parser.parse_args()
 
     # Start WebSocket server in background
-    from entry.monitor_server import MonitorWebSocketServer
+    from fractalclaw.entry.monitor_server import MonitorWebSocketServer
 
     ws_server = MonitorWebSocketServer(host=args.host, port=args.ws_port)
 
