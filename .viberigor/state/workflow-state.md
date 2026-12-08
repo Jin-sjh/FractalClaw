@@ -7,11 +7,11 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 1（接入）
 - 分支：main
-- 当前阶段与步骤：接入 S1-6 写入口并验收（进行中）
+- 当前阶段与步骤：前置阶段已完成，收尾已提交
 - 当前需求及其目录：无
 - 本任务起点提交与最近一次提交：起点 1fa8948（chore: install VibeRigor skills）；接入产物尚未提交
-- 阻塞与所需输入：待用户决定以下事项（见“待决事项”），决定前不改动这些事项涉及的文件
-- 下一动作：写入 `CLAUDE.md` 的受管区块，登记哈希，按协议验收，向用户汇报并询问是否提交接入产物
+- 阻塞与所需输入：待用户决定：根目录 `entry/` 去留；是否修复 `MarkdownStore` 读回缺陷
+- 下一动作：按任务流程处理下一个任务；先处理上面的待确认事项
 - 最后更新时间：2026-12-05
 
 ### 待决事项
@@ -19,7 +19,7 @@
 1. **【已决定】L1 门禁只接 pytest**：用户于 2026-12-08 选定。`pytest tests/ -q` 为门禁；`ruff check .`（基线 1105 条失败）和 `mypy src/fractalclaw`（基线 379 条失败）仅供参考，不作门禁。已同步 `.viberigor/rules/project.md` 的验证表。
 2. **【已完成】前端依赖**：根 `.gitignore` 已加入 `node_modules/`。用户于 2026-12-08 允许远程包后，用 `npm install --package-lock-only --ignore-scripts --allow-remote=all` 生成 `cyberpunk-portfolio/package-lock.json`（仅本次命令放开，未写入 `.npmrc`；138 个 resolved 全部来自 registry.npmjs.org）。`npm ci` 与 `npm run build` 通过。构建产生的 `tsconfig.tsbuildinfo` 已删除，`dist/` 与 `node_modules/` 已被忽略。
 3. **【已实测】路径加载**：2026-12-08 在会话里读取匹配文件时，三条规则都被自动加载：`src/fractalclaw/agent/__init__.py` 触发 `.claude/rules/agent.md`，`cyberpunk-portfolio/package.json` 触发 `cyberpunk-portfolio.md`，`src/fractalclaw/llm/__init__.py` 触发 `llm.md`。
-4. **【进行中】前置阶段**：阶段 1 已提交（70a77b7），阶段 2 已提交（ed4802c）。阶段 3（测试基线）产物 `context/baseline.md` 已提交（2ac08c7）。2026-12-08 按用户决定补写特征测试：`tests/test_tools_read_characterization.py`（10）、`tests/test_memory_characterization.py`（11，含 2 个 strict xfail 记录的读回缺陷）、`tests/test_monitor_events_characterization.py`（13），pytest 为 145 passed、2 xfailed。这些测试与 baseline.md 的更新已提交。2026-12-08 实测：pytest 113 通过，前端 build 通过，ruff 1105 条、mypy 371 条（不作门禁）。待确认：根目录 `entry/` 与 `src/fractalclaw/entry/` 内容不同；委派预算 20 与分支预算 6 在代码中未找到。
+4. **【已完成】前置阶段**：阶段 1 概况（70a77b7）、阶段 2 架构（ed4802c）、阶段 3 基线（2ac08c7）已提交；特征测试与基线更新已提交（253b0b8）；收尾（回写项目规则、工程流程、索引、manifest 哈希）已完成并提交。待确认：根目录 `entry/` 去留；`MarkdownStore` 读回缺陷未修复（strict xfail 记录）；委派预算 20 与分支预算 6 在代码中未找到。
 
 ## 安装结果
 

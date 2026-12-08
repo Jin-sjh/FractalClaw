@@ -23,7 +23,11 @@
 ## 其他产物
 
 - `manifest.json`：接入清单，记录受管文件的哈希与版本。由 `vr-onboard` 维护，不手工改。
-- `artifacts/project/`：跨需求的项目资料，前置阶段产出。尚未生成。
+- `artifacts/project/context/overview.md`：项目概况（代码地图、运行与测试命令、核心链路、未验证事项）。
+- `artifacts/project/context/baseline.md`：测试基线（检查结果、已知失败、覆盖缺口）。
+- `artifacts/project/architecture/architecture.md`：架构（模块、依赖方向、数据流、接口契约、兼容约束）。
+- `artifacts/project/architecture/domain-model.md`：术语表。
+- `artifacts/project/architecture/decisions/`：ADR，尚无可确认的历史决策，尚未生成。
 - `changes/<需求名>/`：单个需求的文档，第一个需求建立时生成。尚未生成。
 - `specs/<能力>/spec.md`：正式规格，第一个需求同步时生成。尚未生成。
 - `issues.md`：范围外问题清单，第一次记录时生成。尚未生成。
