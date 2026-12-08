@@ -7,6 +7,19 @@ from pathlib import Path
 from typing import Any, Optional
 
 
+def _parse_created(value: Any) -> datetime:
+    """解析 frontmatter 中的 created 字段。
+
+    YAML 会把未加引号的 ISO 时间解析成 datetime 对象；字符串形式则按 ISO 格式解析。
+    缺失时使用当前时间。
+    """
+    if isinstance(value, datetime):
+        return value
+    if value:
+        return datetime.fromisoformat(str(value))
+    return datetime.now()
+
+
 class MemoryType(Enum):
     WORKING = "working"
     EPISODIC = "episodic"
@@ -101,9 +114,7 @@ class MemoryEntry:
                     "source_agent",
                 ]
             },
-            created_at=(
-                datetime.fromisoformat(fm["created"]) if fm.get("created") else datetime.now()
-            ),
+            created_at=_parse_created(fm.get("created")),
             importance=fm.get("importance", 0.5),
             tags=fm.get("tags", []),
             source_agent_id=fm.get("source_agent"),

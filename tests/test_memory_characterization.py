@@ -6,14 +6,9 @@
 
 from __future__ import annotations
 
-import pytest
-
 from fractalclaw.memory.markdown_store import MarkdownStore
 from fractalclaw.memory.models import MemoryEntry, MemoryType
 from fractalclaw.memory.session import SessionManager
-
-
-KNOWN_DEFECT = "MemoryEntry.from_markdown 对 YAML 解析出的 datetime 调用 fromisoformat，读回文件时抛出 TypeError（models.py:105）"
 
 
 class TestMarkdownStore:
@@ -27,7 +22,6 @@ class TestMarkdownStore:
         assert (base / "episodic" / "sessions").is_dir()
         assert (base / "shared" / "from_children").is_dir()
 
-    @pytest.mark.xfail(strict=True, reason=KNOWN_DEFECT)
     async def test_store_then_retrieve_round_trip(self, tmp_path):
         store = MarkdownStore(tmp_path / "memory")
         await store.initialize()
@@ -52,7 +46,6 @@ class TestMarkdownStore:
 
         assert await store.retrieve("does_not_exist") is None
 
-    @pytest.mark.xfail(strict=True, reason=KNOWN_DEFECT)
     async def test_search_finds_stored_entry_by_content(self, tmp_path):
         store = MarkdownStore(tmp_path / "memory")
         await store.initialize()

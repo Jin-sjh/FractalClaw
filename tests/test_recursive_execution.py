@@ -521,7 +521,7 @@ def test_root_task_text_reused_for_workspace_instruction(tmp_path):
         application.get_app = lambda: type("App", (), {"invalidate": lambda self: None})()
         sys.modules.setdefault("prompt_toolkit.application", application)
 
-        main_module = importlib.import_module("entry.main")
+        main_module = importlib.import_module("fractalclaw.entry.main")
         FractalClawApp = main_module.FractalClawApp
         app = FractalClawApp()
         app.scheduler = Scheduler(SchedulerConfig(workspace_root=str(tmp_path)))

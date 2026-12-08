@@ -33,7 +33,6 @@ FractalClaw 是一个 Python 多 Agent 框架：Agent 可以在运行时动态�
 | `configs/` | 全局设置与模型注册表、预置 Agent 配置 | `settings.yaml`、`models.yaml`、`basic_agents/`（2 个 YAML） |
 | `tests/` | pytest 测试（11 个文件，`conftest.py` 自动生成 fixture Agent YAML） | `conftest.py`、`test_factory.py`、`test_loader.py`、`test_recursive_execution.py` 等 |
 | `cyberpunk-portfolio/` | 独立的 Vue 前端子项目，与 Python 包无代码依赖 | `package.json`、`src/`、`vite.config.ts` |
-| `entry/`（仓库根） | 与 `src/fractalclaw/entry/` 同名的另一份代码，不是安装包的一部分，内容有差异 | 见“未验证事项” |
 | `docs/SETUP.md` | 安装说明（`docs/` 目录其余内容被 `.gitignore` 忽略） | — |
 
 ## 运行、构建与测试
@@ -41,7 +40,7 @@ FractalClaw 是一个 Python 多 Agent 框架：Agent 可以在运行时动态�
 | 目的 | 命令 | 实际运行结果 |
 |---|---|---|
 | 安装（可编辑模式） | `pip install -e ".[dev]"` | 未在本次执行，来源：`CLAUDE.md` |
-| 运行全部测试 | `python -m pytest tests/ -q` | 2026-12-08 实测：113 passed，耗时约 22 秒，有 pytest-asyncio 的 loop-scope 弃用警告 |
+| 运行全部测试 | `python -m pytest tests/ -q` | 2026-12-08 实测：147 passed（删除根目录 `entry/` 并修复读回缺陷后）；有 pytest-asyncio 的 loop-scope 弃用警告 |
 | 静态检查（仅供参考） | `ruff check .`、`mypy src/fractalclaw` | 2026-12-05 实测失败：ruff 1105 条、mypy 379 条（历史遗留，不作门禁）；2026-12-08 未重跑 |
 | 前端构建 | `cd cyberpunk-portfolio && npm ci && npm run build` | 2026-12-08 实测：`npm ci` 与 `npm run build` 通过 |
 | 命令行入口 | `fractal config`、`fractal run`、`fractal task "..."`、`fractal list`、`fractal monitor --server` / `--web` | 未运行；来源：`CLAUDE.md`、`cli.py` 中的命令定义 |
@@ -70,9 +69,9 @@ FractalClaw 是一个 Python 多 Agent 框架：Agent 可以在运行时动态�
 
 ## 未验证事项
 
-- **根目录 `entry/` 与 `src/fractalclaw/entry/` 内容不同**：两者的 `cli.py`、`main.py`、`monitor*.py` 都有差异。安装包和测试只使用 `src/fractalclaw/entry/`（`cli.py` 第 247、270 行，`test_intent_recognition_flow_bug_condition.py` 第 54 行）。根目录 `entry/monitor_web.py:177` 仍用 `from entry.monitor_server import ...`，而 `src` 版已在提交 `601f374` 中改为包内绝对导入。根目录 `entry/` 是否为遗留副本、是否应删除，未确认。
+- **根目录 `entry/` 旧副本**：2026-12-08 已删除。删除前它与 `src/fractalclaw/entry/` 内容不同，且不在安装包中。（删除前的核对见 git 历史。）
 - **`README.md` 指向的 `docs/ARCHITECTURE.md` 不在仓库中**（`docs/*` 被忽略，只保留了 `docs/SETUP.md`）。
-- **根 Agent 的数值门禁**（深度 5、预算 20、分支 6）来自 `CLAUDE.md`，未逐一核对代码中的常量。
+- **根 Agent 的数值门禁**：深度 5 来自 `configs/settings.yaml`；委派预算 20 与分支预算 6 是 `plan/manager.py` 中 `PlanConfig` 的默认值，可由 `planning` 配置段覆盖。
 - **两阶段规划、波次并行、工作区冲突合并（requirements.txt、package.json）** 的实现细节只看了入口与类名，未逐行追踪。
 - **`fractal` 命令的安装与可用性**未实测；`pip install -e` 未运行。
 - **`ruff` 与 `mypy` 的基线**是 2026-12-05 的数字，2026-12-08 未重跑。

@@ -8,9 +8,9 @@
 |---|---|---|
 | Python ≥ 3.10，hatchling 打包，`src` 布局 | `pyproject.toml`；理由未在文档中说明 | 待确认 |
 | LLM 接入：除 Anthropic 外统一用 OpenAI 兼容接口（`openai` 库） | `CLAUDE.md` 约定；`llm/provider_pool.py` 中 `anthropic` 有单独的默认地址 | 待确认 |
-| CLI：Typer + prompt-toolkit + rich + questionary | `pyproject.toml` 依赖；`entry/cli.py`、`entry/main.py` | 待确认 |
+| CLI：Typer + prompt-toolkit + rich + questionary | `pyproject.toml` 依赖；`src/fractalclaw/entry/cli.py`、`main.py` | 待确认 |
 | 配置：YAML（`configs/`）+ `.env` | `configs/settings.yaml`、`configs/models.yaml`；`.env.example` | 待确认 |
-| 监控：WebSocket 服务 + 单页 Web 界面 | `entry/monitor_server.py`、`entry/monitor_web.py`；`monitor/events.py` 的 JSONL 事件 | 待确认 |
+| 监控：WebSocket 服务 + 单页 Web 界面 | `src/fractalclaw/entry/monitor_server.py`、`monitor_web.py`；`monitor/events.py` 的 JSONL 事件 | 待确认 |
 | 前端子项目：Vue 3 + Vite + Tailwind 4 | `cyberpunk-portfolio/package.json`；与 Python 包无代码依赖 | 待确认 |
 
 ## 模块
@@ -35,7 +35,7 @@
 
 ## 数据流
 
-1. **输入**：用户在 REPL 中输入，或 `fractal task` 传入任务文本。`FractalClawApp` 先分类输入（闲聊或任务），再做意图分析并请用户确认（`entry/main.py`）。
+1. **输入**：用户在 REPL 中输入，或 `fractal task` 传入任务文本。`FractalClawApp` 先分类输入（闲聊或任务），再做意图分析并请用户确认（`src/fractalclaw/entry/main.py`）。
 2. **根 Agent 配置**：`config_generator` 生成 YAML，写入工作区（`configs/agents/` 为运行时目录，已被忽略）。
 3. **调度**：`Scheduler.execute_task` 创建事件采集器（`EventCollector`）、记录任务状态、实例化 Agent，交给 `BaseAgent.run`。
 4. **Agent 循环**：Plan（LLM 决定是否委派）→ 代码构造计划 → 按执行波次并行执行（`PlanExecutionEngine`）→ 每个子任务经 `ToolManager` 调工具、经 `LLMEngine` 调模型 → Evaluate → Reflect → Replan。
@@ -75,7 +75,7 @@
 
 ## 工程约定
 
-- 目录结构：`src/fractalclaw/` 为包；`tests/` 为测试；`configs/` 为配置；`entry/`（根目录）为遗留副本，见 `overview.md` 的未验证事项，待确认。
+- 目录结构：`src/fractalclaw/` 为包；`tests/` 为测试；`configs/` 为配置。根目录的旧副本 `entry/` 已于 2026-12-08 删除。
 - 构建与测试命令：见 `.viberigor/artifacts/project/context/overview.md`。
 - 代码风格：ruff（行宽 100，规则 E/F/I/N/W）与 mypy strict 配置在 `pyproject.toml`；当前基线失败较多，不作门禁。
 - 代码注释与界面文案混用中英文（`CLAUDE.md`）。
@@ -95,7 +95,7 @@
   - 配置文件的键名与 YAML 结构被 `loader.py` 与 `config_validator.py` 读取，改动需同步校验。
   - 监控事件的 JSONL 字段被 `monitor_web` 使用。
   - `fractal` 命令入口指向 `fractalclaw.entry.cli:main`（`pyproject.toml`）。
-- **已确认但不在代码中的数值**：委派预算 20、分支预算 6（`CLAUDE.md`）。代码中的预算检查存在（`execution.py:220`），具体值未在 `settings.yaml` 中找到，待确认。
+- **委派预算与分支预算**：默认值 20 与 6 定义在 `plan/manager.py` 的 `PlanConfig`（174–175 行）。`agent/factory.py` 从 `planning` 配置段读取 `max_total_delegations` 与 `max_branch_delegations`，`configs/settings.yaml` 未列出这两项，因此使用默认值。`agent/base.py` 的 `DelegationContext` 也有同名默认值（212–213 行），用于没有 `plan_config` 的情况。
 - **循环依赖**：`agent` ↔ `scheduler`、`agent` ↔ `monitor` 存在相互引用，目前靠延迟导入避开。改动这些导入时需要确认不会引入循环。
-- **根目录 `entry/` 副本**：与安装包不一致，是否保留待确认。
+- **根目录 `entry/` 旧副本**：已于 2026-12-08 删除。
 - **ADR**：未找到可确认的重要历史决策，本阶段不写 ADR。

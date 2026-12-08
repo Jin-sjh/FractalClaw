@@ -7,7 +7,7 @@
 | 术语 | 定义 | 出处 |
 |---|---|---|
 | Agent | 树中的一个节点，运行 Plan-ReAct 循环（计划、执行、评估、反思、重规划）。每个节点都是完整的 `BaseAgent`。 | `agent/base.py` |
-| 根 Agent（Root） | 执行树的顶层 Agent，由 `FractalClawApp` 生成配置并启动。 | `AgentRole.ROOT`；`entry/main.py` 的 `_generate_root_agent` |
+| 根 Agent（Root） | 执行树的顶层 Agent，由 `FractalClawApp` 生成配置并启动。 | `AgentRole.ROOT`；`src/fractalclaw/entry/main.py` 的 `_generate_root_agent` |
 | 子 Agent（Child） | 由父 Agent 通过委派创建的 Agent。 | `agent/tree.py`；`agent/factory.py` |
 | 角色（AgentRole） | Agent 的职能分类：ROOT、COORDINATOR（协调子任务）、WORKER（执行原子任务）、SPECIALIST（领域专家）。 | `agent/base.py` 的 `AgentRole`；`CLAUDE.md` 的说明 |
 | 状态（AgentState） | Agent 的运行时状态：IDLE、PLANNING、THINKING、EXECUTING、DELEGATING、ERROR、STOPPED。 | `agent/base.py` 的 `AgentState` |

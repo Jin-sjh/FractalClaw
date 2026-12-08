@@ -26,7 +26,7 @@
     ".viberigor/workflow/templates/overview-template.md": "sha256:34e713ae2ae2e557c67f131cac5ab0bf29119a16c4dc3ffe6fea38c62e794185",
     ".viberigor/workflow/templates/pr-template.md": "sha256:1c65887f184ed0b75ffec550f98a5bfd3c0a8b8c6dfcdc5b1985db9760175cae",
     ".viberigor/workflow/templates/verification-template.md": "sha256:ea81ba830a02211eb7491c7c38c100fd1f6de364001976ca198e70f052f12ea1",
-    ".viberigor/rules/project.md": "sha256:6db1fafd7125c936f840e7650a7586ab6d84419f50c74ff49391ea4887d613ce",
+    ".viberigor/rules/project.md": "sha256:5b563465d68f5b71ffc2393da110a99db57f3c21d6df0523e4dce24ff4160ae9",
     ".viberigor/rules/scopes/agent.md": "sha256:fb206978f9628a48f1fd6a3b570bc35591ef00254671bc5a4d6ef8323a08c488",
     ".viberigor/rules/scopes/llm.md": "sha256:396f2f3464ea57b9f3f2091e4c4d117c6eac1df9c3f542c9dad292595fa50ecf",
     ".viberigor/rules/scopes/cyberpunk-portfolio.md": "sha256:f527846140902b3e5e8f202b0d64417465a733aee765356b1da8e479781adc35",
