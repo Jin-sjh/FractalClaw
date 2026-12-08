@@ -18,7 +18,7 @@
 
 1. **【已决定】L1 门禁只接 pytest**：用户于 2026-12-08 选定。`pytest tests/ -q` 为门禁；`ruff check .`（基线 1105 条失败）和 `mypy src/fractalclaw`（基线 379 条失败）仅供参考，不作门禁。已同步 `.viberigor/rules/project.md` 的验证表。
 2. **【已完成】前端依赖**：根 `.gitignore` 已加入 `node_modules/`。用户于 2026-12-08 允许远程包后，用 `npm install --package-lock-only --ignore-scripts --allow-remote=all` 生成 `cyberpunk-portfolio/package-lock.json`（仅本次命令放开，未写入 `.npmrc`；138 个 resolved 全部来自 registry.npmjs.org）。`npm ci` 与 `npm run build` 通过。构建产生的 `tsconfig.tsbuildinfo` 已删除，`dist/` 与 `node_modules/` 已被忽略。
-3. **路径加载未实测**：`.claude/rules/*.md` 的 `paths:` 自动加载尚未在 Claude Code 会话里实测，目前记为待验证。
+3. **【已实测】路径加载**：2026-12-08 在会话里读取匹配文件时，三条规则都被自动加载：`src/fractalclaw/agent/__init__.py` 触发 `.claude/rules/agent.md`，`cyberpunk-portfolio/package.json` 触发 `cyberpunk-portfolio.md`，`src/fractalclaw/llm/__init__.py` 触发 `llm.md`。
 4. **前置阶段未执行**：历史项目的代码库扫描、架构还原、测试基线尚未执行。接入只配置工程体系，按用户指示再开始。
 
 ## 安装结果
