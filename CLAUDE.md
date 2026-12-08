@@ -61,11 +61,11 @@ fractal monitor --web --web-port 8080  # Web visualization
 - **plan/** - Plan/Task models with dependency tracking
 - **scheduler/** - Task scheduling and workspace isolation per agent
 - **monitor/** - Real-time event system with WebSocket server and web UI
-- **entry/** - CLI (`cli.py` via Typer), interactive REPL (`main.py`), monitoring servers
+- **entry/** (`src/fractalclaw/entry/`) - CLI (`cli.py` via Typer), interactive REPL (`main.py`), monitoring servers
 
 ### Key Execution Flow
 
-1. User input -> `FractalClawApp` (entry/main.py) -> intent recognition
+1. User input -> `FractalClawApp` (src/fractalclaw/entry/main.py) -> intent recognition
 2. Root agent runs **two-phase planning**:
    - Phase 1 (LLM): lightweight decision on whether to delegate and which agents to spawn
    - Phase 2 (Code): deterministic construction of the full plan (no LLM hallucination in structural fields)

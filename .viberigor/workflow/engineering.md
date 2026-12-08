@@ -7,15 +7,15 @@
 | 安装（可编辑模式，含开发依赖） | `pip install -e ".[dev]"`（Python ≥ 3.10） |
 | 全部测试 | `pytest tests/ -q` |
 | 单个测试 | `pytest tests/test_factory.py::TestAgentFactory::test_create_agent -v`，或 `pytest tests/ -k <名字>` |
-| Lint | `ruff check .` |
-| 类型检查 | `mypy src/fractalclaw` |
-| 构建 | 待确认：项目没有定义构建命令 |
+| Lint | `ruff check .`（仅供参考，不作门禁；基线 1105 条失败） |
+| 类型检查 | `mypy src/fractalclaw`（仅供参考，不作门禁；基线 371 条失败） |
+| 构建 | 前端子项目：`cd cyberpunk-portfolio && npm ci && npm run build`（构建会生成 `tsconfig.tsbuildinfo`，提交前删除）。Python 包没有定义构建命令 |
 | 执行记录 | `.viberigor/state/workflow-state.md` |
 | 项目概况（前置阶段产出） | `.viberigor/artifacts/project/context/overview.md` |
 | 测试基线（前置阶段产出） | `.viberigor/artifacts/project/context/baseline.md` |
 | 架构（前置阶段产出） | `.viberigor/artifacts/project/architecture/architecture.md` |
 | 术语表（前置阶段产出） | `.viberigor/artifacts/project/architecture/domain-model.md` |
-| 项目规则 | `.viberigor/rules/project.md`（规则体系建设后生成） |
+| 项目规则 | `.viberigor/rules/project.md` |
 | PR 描述模板 | `.viberigor/workflow/templates/pr-template.md`（项目没有自己的 PR 模板） |
 | 项目入口 | `CLAUDE.md` |
 

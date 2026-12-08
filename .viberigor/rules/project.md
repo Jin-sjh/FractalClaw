@@ -43,14 +43,18 @@
 - 框架禁止 Agent 启动常驻服务（uvicorn、npm dev 等），Agent 只创建文件。来源：`CLAUDE.md`。
 - Agent 的工作区路径是相对路径，由系统对各 Agent 的工作区根解析。来源：`CLAUDE.md`。
 - 代码注释和界面字符串中英混用，中文为主；新增代码沿用所在文件的语言。来源：`CLAUDE.md` 与现有代码。
-- 递归治理的安全阈值（最大深度 5、委派预算 20、分支预算 6）是确定性规则，改动前先读 `src/fractalclaw/agent` 的规则（见目录索引）。来源：`CLAUDE.md`。
+- 递归治理的安全阈值（最大深度 5、委派预算 20、分支预算 6）是确定性规则，改动前先读 `src/fractalclaw/agent` 的规则（见目录索引）。来源：`CLAUDE.md`。最大深度 5 来自 `configs/settings.yaml` 的 `planning.max_depth`。委派预算与分支预算的默认值是 20 与 6，定义在 `src/fractalclaw/plan/manager.py` 的 `PlanConfig`（174–175 行）；`src/fractalclaw/agent/factory.py` 从 `planning` 配置段读取 `max_total_delegations` 与 `max_branch_delegations`，`configs/settings.yaml` 没有列出这两项，因此使用默认值。
+- 包内依赖方向（来源：`.viberigor/artifacts/project/architecture/architecture.md`，按 import 语句统计）：`common`、`memory` 处于最底层；`llm`、`plan` 只依赖 `common`；`tools` 依赖 `llm`；`agent` 依赖上面各层；`scheduler` 依赖 `agent`；`entry` 在最顶层。新增的依赖不得反向指向上层。
+- `agent` 与 `scheduler`、`agent` 与 `monitor` 之间存在相互引用，目前靠函数内的延迟导入避开。改动这些导入时要确认不会引入模块级循环。
+- 对外契约（改动前需同步检查调用方与文档）：CLI 命令及参数（`fractal config/run/task/list/monitor/workspace`）、`configs/*.yaml` 的键、`.env` 中的环境变量、监控事件的 JSONL 字段、`pyproject.toml` 中的 `fractal` 入口 `fractalclaw.entry.cli:main`。
+- 2026-12-08 已删除根目录的旧副本 `entry/`。CLI 与应用入口只在 `src/fractalclaw/entry/`。
 
 ## 工程流程与恢复入口
 
 - 开始工作前先读执行记录 `.viberigor/state/workflow-state.md`，核对未完成步骤的实际状态，再从那里继续。
 - 工程流程：`.viberigor/workflow/engineering.md`
 - 项目版 Engine（能力对应的 Skill）：`.viberigor/workflow/engine.md`
-- 接入状态：历史项目，目标 Agent 为 Claude Code，前置阶段尚未执行。
+- 接入状态：历史项目，目标 Agent 为 Claude Code。前置阶段（概况、架构、测试基线）已于 2026-12-08 完成，产物在 `.viberigor/artifacts/project/`。
 
 ## 规则维护
 
@@ -80,15 +84,17 @@ Claude Code 按路径自动加载下表的规则入口（`.claude/rules/`）。�
 | 代码任务的设计阶段 | 无专题文件，按 Skill 执行 | `vr-code-simplification` | 设计阶段 |
 | 界面、组件、交互、状态或布局 | 无专题文件，按 Skill 执行；项目约定见 `cyberpunk-portfolio` 规则 | `vr-frontend-ui-engineering` | 修改界面之前 |
 | 对外接口或跨模块契约 | 无专题文件，按 Skill 执行 | `vr-api-and-interface-design` | 接口与契约设计之前 |
+| 改动模块边界、包之间的 import 关系，或新增模块 | `.viberigor/artifacts/project/architecture/architecture.md`（依赖方向与循环依赖） | `vr-codebase-design` | 改动之前 |
+| 核心术语（Agent、Plan、Task、Wave、Workspace、Memory、Event 等）的含义 | `.viberigor/artifacts/project/architecture/domain-model.md` | `vr-domain-modeling` | 命名或改动术语之前 |
 
 ## 验证
 
 | 改了 | 跑 | 检查状态 |
 |---|---|---|
-| `src/`、`entry/`、`tests/` 的 Python 代码 | `pytest tests/ -q` | 只能手工运行；未接入 CI 或 Hook。2026-12-05 实测：113 通过 |
-| `src/`、`entry/`、`tests/` 的 Python 代码 | `ruff check .` | 只能手工运行；未接入 CI 或 Hook。2026-12-05 实测：基线 1105 条失败，不能作为门禁 |
-| `src/fractalclaw` 的 Python 代码 | `mypy src/fractalclaw` | 只能手工运行；未接入 CI 或 Hook。2026-12-05 实测：基线 379 条失败（strict 模式），不能作为门禁 |
-| `cyberpunk-portfolio/` | `npm install` 后 `npm run build` | 只能手工运行；未接入 CI。2026-12-05 实测：构建通过 |
+| `src/`、`tests/` 的 Python 代码 | `pytest tests/ -q` | 只能手工运行；未接入 CI 或 Hook。2026-12-08 实测：147 passed |
+| `src/`、`tests/` 的 Python 代码 | `ruff check .` | 不作为门禁，仅供参考。2026-12-05 实测：基线 1105 条失败；决定只接 pytest 为门禁 |
+| `src/fractalclaw` 的 Python 代码 | `mypy src/fractalclaw` | 不作为门禁，仅供参考。2026-12-05 实测：基线 379 条失败（strict 模式）；决定只接 pytest 为门禁 |
+| `cyberpunk-portfolio/` | `npm ci` 后 `npm run build` | 只能手工运行；未接入 CI。2026-12-08 实测：`npm ci` 与构建通过 |
 
 - 说「做完」前报实际跑过的命令和结果；没跑或跑不了要说明原因。
 - 上表的基线失败是历史遗留，不属于任何任务。新增改动不得增加失败数；要新增的失败须在验证记录里分开列出。
