@@ -124,3 +124,6 @@ output/
 # Local documentation builds
 docs/_build/
 site/
+
+# Frontend dependencies
+node_modules/
