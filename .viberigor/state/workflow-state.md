@@ -16,7 +16,7 @@
 
 ### 待决事项
 
-1. **L1 检查未接入必经入口**：仓库没有 CI 和 Hook。`ruff check .` 基线 1105 条失败、`mypy src/fractalclaw` 基线 379 条失败，直接接入会全部失败。需决定：只接入 `pytest` 作为门禁，ruff 和 mypy 先不接入；或先清理基线再接入。
+1. **【已决定】L1 门禁只接 pytest**：用户于 2026-12-08 选定。`pytest tests/ -q` 为门禁；`ruff check .`（基线 1105 条失败）和 `mypy src/fractalclaw`（基线 379 条失败）仅供参考，不作门禁。已同步 `.viberigor/rules/project.md` 的验证表。
 2. **前端依赖**：`cyberpunk-portfolio/` 没有提交 `package-lock.json`，根 `.gitignore` 也没有忽略 `node_modules/`。用户运行 `npm install` 后会出现未跟踪文件。需决定：提交锁文件，并在 `.gitignore` 中加入 `node_modules/`。
 3. **路径加载未实测**：`.claude/rules/*.md` 的 `paths:` 自动加载尚未在 Claude Code 会话里实测，目前记为待验证。
 4. **前置阶段未执行**：历史项目的代码库扫描、架构还原、测试基线尚未执行。接入只配置工程体系，按用户指示再开始。
