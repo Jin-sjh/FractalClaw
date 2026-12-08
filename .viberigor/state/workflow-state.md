@@ -19,7 +19,7 @@
 1. **【已决定】L1 门禁只接 pytest**：用户于 2026-12-08 选定。`pytest tests/ -q` 为门禁；`ruff check .`（基线 1105 条失败）和 `mypy src/fractalclaw`（基线 379 条失败）仅供参考，不作门禁。已同步 `.viberigor/rules/project.md` 的验证表。
 2. **【已完成】前端依赖**：根 `.gitignore` 已加入 `node_modules/`。用户于 2026-12-08 允许远程包后，用 `npm install --package-lock-only --ignore-scripts --allow-remote=all` 生成 `cyberpunk-portfolio/package-lock.json`（仅本次命令放开，未写入 `.npmrc`；138 个 resolved 全部来自 registry.npmjs.org）。`npm ci` 与 `npm run build` 通过。构建产生的 `tsconfig.tsbuildinfo` 已删除，`dist/` 与 `node_modules/` 已被忽略。
 3. **【已实测】路径加载**：2026-12-08 在会话里读取匹配文件时，三条规则都被自动加载：`src/fractalclaw/agent/__init__.py` 触发 `.claude/rules/agent.md`，`cyberpunk-portfolio/package.json` 触发 `cyberpunk-portfolio.md`，`src/fractalclaw/llm/__init__.py` 触发 `llm.md`。
-4. **【进行中】前置阶段**：阶段 1（代码库扫描）已用户确认并提交（70a77b7）。阶段 2（架构还原）产物 `architecture/architecture.md` 与 `architecture/domain-model.md` 已写成，待用户确认后提交；阶段 3（测试基线）未开始。2026-12-08 已实测 `python -m pytest tests/ -q` 为 113 通过。待确认：根目录 `entry/` 与 `src/fractalclaw/entry/` 内容不同；委派预算 20 与分支预算 6 在代码中未找到。
+4. **【进行中】前置阶段**：阶段 1 已提交（70a77b7），阶段 2 已提交（ed4802c）。阶段 3（测试基线）产物 `context/baseline.md` 已写成，待用户确认；阶段 3 中“补关键模块特征测试”一步未执行，候选模块为 tools、memory、monitor，待用户决定。2026-12-08 实测：pytest 113 通过，前端 build 通过，ruff 1105 条、mypy 371 条（不作门禁）。待确认：根目录 `entry/` 与 `src/fractalclaw/entry/` 内容不同；委派预算 20 与分支预算 6 在代码中未找到。
 
 ## 安装结果
 
