@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Optional
 import uuid
 
+from fractalclaw.common.run_context import BudgetExceeded, RunCancelled, RunContext, RunStopped
 from fractalclaw.common.types import TaskComplexity
 from fractalclaw.llm import LLMConfig, LLMEngine, LLMResponse
 from fractalclaw.memory import MemoryConfig, MemoryManager, MemoryType
@@ -305,6 +306,7 @@ class Agent(ABC):
         self._last_plan_result: Optional[PlanResult] = None
         self._last_act_count = 0
         self._reset_loop_guards()
+        self._run_context: Optional[RunContext] = None
 
         self._workspace_path: Optional[Path] = None
         self._workspace_manager: Optional["AgentWorkspaceManager"] = None
@@ -1055,6 +1057,8 @@ Respond with ONLY this JSON (no markdown fences):
 
         try:
             child = await self._create_subagent(requirement, context.depth + 1)
+        except RunStopped:
+            raise
         except Exception as exc:
             self._transition_state(AgentState.THINKING)
             error_text = f"Child creation failed: {exc}"
@@ -1120,6 +1124,7 @@ Respond with ONLY this JSON (no markdown fences):
                 "input": task.input_data,
                 "branch_path": task.metadata.get("branch_path") or context.metadata.get("branch_path", "root"),
                 "parallel_wave": task.metadata.get("parallel_wave"),
+                "run_context": context.metadata.get("run_context") or self._run_context,
             },
         )
 
@@ -1130,6 +1135,8 @@ Respond with ONLY this JSON (no markdown fences):
 
         try:
             result = await child.run(sub_ctx)
+        except RunStopped:
+            raise
         except Exception as exc:
             result = AgentResult(
                 success=False,
@@ -1139,6 +1146,11 @@ Respond with ONLY this JSON (no markdown fences):
                 error=str(exc),
             )
 
+        if result.metadata.get("run_status") in RUN_STOPPED_STATUSES:
+            # 子节点因取消或超出预算而停止：父节点同样停止
+            run_context = context.metadata.get("run_context") or self._run_context
+            if isinstance(run_context, RunContext):
+                run_context.check()
         result.metadata.setdefault("task_id", task.id)
         result.metadata.setdefault("task_description", task.description)
         result.metadata.setdefault("execution_mode", "delegated")
@@ -1221,6 +1233,8 @@ Respond with ONLY this JSON (no markdown fences):
                     "governance_reason": task.metadata.get("governance_reason"),
                 },
             )
+        except RunStopped:
+            raise
         except Exception as exc:
             error_text = str(exc)
             task.metadata["failure_reason"] = error_text
@@ -1640,6 +1654,44 @@ If needs_subagents is false, set "agents" to [].
             return False
         return self._last_act_count > 0
 
+    def _attach_run_context(self, context: AgentContext) -> RunContext:
+        """取得本次运行的运行上下文（没有时新建），设置给本节点的模型引擎和工具管理器。"""
+        run_context = context.metadata.get("run_context")
+        if not isinstance(run_context, RunContext):
+            run_context = RunContext(run_id=context.task_id or f"run_{self._id}")
+            context.metadata["run_context"] = run_context
+        self._run_context = run_context
+        self._llm.set_run_context(run_context, self._id)
+        self._tools.set_run_context(run_context, self._id)
+        return run_context
+
+    def _checkpoint(self) -> None:
+        """检查点：已取消或已超出预算时抛出停止异常。"""
+        if self._run_context is not None:
+            self._run_context.check()
+
+    def _stopped_result(self, stop: RunStopped, partial: Optional[AgentResult] = None) -> AgentResult:
+        """把停止异常转成结果：不重规划，状态为已取消或超出预算。"""
+        self._state = AgentState.STOPPED
+        result = AgentResult(
+            success=False,
+            output=partial.output if partial else "",
+            tool_calls=partial.tool_calls if partial else [],
+            subtask_results=partial.subtask_results if partial else [],
+            iterations=self._iteration,
+            error=str(stop),
+        )
+        if isinstance(stop, BudgetExceeded):
+            result.metadata["run_status"] = RUN_STATUS_BUDGET_EXCEEDED
+            result.metadata["budget_exceeded"] = {
+                "item": stop.item,
+                "used": stop.used,
+                "limit": stop.limit,
+            }
+        else:
+            result.metadata["run_status"] = RUN_STATUS_CANCELLED
+        return result
+
     def _reset_loop_guards(self) -> None:
         self._loop_stop_reason: Optional[str] = None
         self._call_error_rounds = 0
@@ -1713,6 +1765,13 @@ If needs_subagents is false, set "agents" to [].
         }
 
 
+# 运行的结束状态（写入 AgentResult.metadata["run_status"]）
+RUN_STATUS_COMPLETED = "completed"
+RUN_STATUS_FAILED = "failed"
+RUN_STATUS_CANCELLED = "cancelled"
+RUN_STATUS_BUDGET_EXCEEDED = "budget_exceeded"
+RUN_STOPPED_STATUSES = (RUN_STATUS_CANCELLED, RUN_STATUS_BUDGET_EXCEEDED)
+
 # 节点循环的终止原因（写入 AgentResult.metadata["termination_reason"]）
 TERMINATION_ANSWERED = "answered"
 TERMINATION_MAX_ITERATIONS = "max_iterations"
@@ -1759,7 +1818,27 @@ class BaseAgent(Agent):
         self._replan_count = 0
 
     async def run(self, context: AgentContext) -> AgentResult:
-        """执行 Agent 的主循环：规划 -> 执行 -> 评估 -> 反思 -> 重规划（如需要）。"""
+        """执行 Agent 的主循环，并把结束状态写入 metadata["run_status"]。
+
+        取消和超出预算以停止异常从检查点抛出，在这里单独处理，不进入重规划。
+        """
+        run_context = self._attach_run_context(context)
+        try:
+            result = await self._run_loop(context)
+            if run_context.cancel_token.is_cancelled():
+                # 运行已被停止，但本节点在停止前恰好走完：仍按停止处理
+                run_context.check()
+        except RunStopped as stop:
+            try:
+                await self._memory.end_session(f"Stopped: {str(stop)[:200]}")
+            except Exception:
+                pass
+            return self._stopped_result(stop)
+        result.metadata["run_status"] = RUN_STATUS_COMPLETED if result.success else RUN_STATUS_FAILED
+        return result
+
+    async def _run_loop(self, context: AgentContext) -> AgentResult:
+        """规划 -> 执行 -> 评估 -> 反思 -> 重规划（如需要）。"""
         self._iteration = 0
         self._replan_count = 0
         if context.parent_id is None:
@@ -1784,6 +1863,7 @@ class BaseAgent(Agent):
             context.metadata["initial_plan"] = plan_result
 
             while True:
+                self._checkpoint()
                 if plan_result.needs_subagents and plan_result.plan:
                     subtask_results = await self._execute_plan(context)
                     # 聚合子 Agent 的文件产出到父 Agent workspace
@@ -1868,6 +1948,8 @@ class BaseAgent(Agent):
                 subtask_results = []
                 self._iteration = 0
 
+        except RunStopped:
+            raise
         except Exception as e:
             self._state = AgentState.ERROR
             await self._memory.end_session(f"Error: {str(e)[:200]}")
@@ -2015,6 +2097,8 @@ class BaseAgent(Agent):
                     "resolution": "merged_requirements",
                 })
                 return True
+            except RunStopped:
+                raise
             except Exception:
                 pass
 
@@ -2036,6 +2120,8 @@ class BaseAgent(Agent):
                     "resolution": "merged_package_json",
                 })
                 return True
+            except RunStopped:
+                raise
             except Exception:
                 pass
 
@@ -2075,6 +2161,8 @@ class BaseAgent(Agent):
                 json.dumps(report, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
+        except RunStopped:
+            raise
         except Exception:
             # 报告写入失败不应影响主流程
             pass
@@ -2123,6 +2211,7 @@ class BaseAgent(Agent):
             system_prompt_section = f"\n## 你的角色和规则\n{self.config.system_prompt}\n"
 
         for workflow_step in workflow.steps:
+            self._checkpoint()
             self._state = AgentState.THINKING
 
             is_last_step = workflow_step.step == len(workflow.steps)
@@ -2233,6 +2322,7 @@ Execute this step using the available tools. Focus ONLY on this step.
                 response = await self._llm.chat(step_prompt, tools=tools if tools else None)
                 
                 while self._iteration < self.config.max_iterations:
+                    self._checkpoint()
                     self._iteration += 1
                     if response.tool_calls:
                         tool_history.extend(await self._act(response.tool_calls))
@@ -2250,6 +2340,7 @@ Execute this step using the available tools. Focus ONLY on this step.
             response = await self._think(context)
 
         while self._loop_stop_reason is None and self._iteration < self.config.max_iterations:
+            self._checkpoint()
             self._iteration += 1
 
             if response.tool_calls:

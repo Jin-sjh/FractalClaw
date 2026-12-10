@@ -24,6 +24,7 @@
 | 4.1 | `pytest tests/test_llm_engine.py -q`；`pytest tests/ -q` | 14 passed；237 passed | 实现前 8 个失败。流式用量经 ContextVar 传回引擎，并行任务互不干扰。测试中绕过提供方的构造函数，原因见 `.viberigor/issues.md` I-001（当前环境下构造真实提供方会抛出 TypeError，改动前即如此）。`_stream_and_collect` 的分块列表在重试之间不清空（已有问题，在本任务改动的函数里），留待阶段小结由用户决定 |
 | 4.2 | `pytest tests/test_run_lifecycle.py -q`；`pytest tests/ -q` | 4 passed；241 passed | 实现前 4 个失败。另发现并修复：Windows 上 bash 命令超时只杀 shell，孙进程继续占用输出管道，命令超时实际不生效（测试中 2 秒的命令超时拖到 12 秒的外层超时才结束）。改为终止整个进程树；`taskkill` 本机耗时约 2.3 秒，超过规格的 2 秒，Windows 上改用进程快照加 `TerminateProcess`（按创建时间排除 PID 复用），失败时退回 `taskkill`。POSIX 上使用新会话加 `killpg`，本机未验证 |
 | 4.3 | `pytest tests/test_access_audit.py -q`；`pytest tests/ -q` | 14 passed；244 passed | 实现前 2 个失败（“没有密钥”场景在实现前已通过，属于反向断言）。去重放在 `ToolManager._emit_audit`：审计信息带 `once_key` 时，有运行上下文用 `first_time`，否则按管理器去重；同时给所有审计信息补上 `node_id`（规格要求的“所属节点”，3.2 时缺） |
+| 4.4 | `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`；`pytest tests/ -q` | 25 passed；254 passed | 实现前：取消场景卡住（测试本身也有错：假工具参数不合规导致工具从未执行，已改正），时长上限、父节点随子节点停止等失败。`BaseAgent.run` 改为外层包装（原主体改名为 `_run_loop`），单独处理 `RunStopped`；`base.py` 中所有 `except Exception` 前加 `except RunStopped: raise`。结束状态用英文常量 completed/failed/cancelled/budget_exceeded，与 Scheduler 的任务状态对应。连续跑 10 次中有 1 次失败未能复现，出现在机器负载较高的那次（14 秒，平时约 10 秒），疑似计时断言（取消 2 秒内结束、时长上限）在负载下不稳，记入未解决 |
 
 ## 规格一致性
 

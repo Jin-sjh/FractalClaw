@@ -89,7 +89,7 @@
   - Steps: 先写测试，覆盖 `access-control` 规格"子进程继承密钥的审计事件"的两个场景，并断言审计信息中不含变量的值、子进程仍能读到该变量。再实现：`bash` 在启动子进程前用 `common.redact` 的名称判定检查环境，经运行上下文的"只记一次"登记后调用审计回调。没有运行上下文时每个 `ToolManager` 只记一次。
   - Verify: `pytest tests/test_access_audit.py -q`
   - Depends on: 1.4、3.2、4.2
-- [ ] 4.4 Agent 树的运行上下文、结束状态与停止
+- [x] 4.4 Agent 树的运行上下文、结束状态与停止
   - Files: `src/fractalclaw/agent/base.py`（`run`、子 Agent 创建处、`_execute_self`）、`tests/test_run_lifecycle.py`
   - Steps: 先写测试，覆盖 `run-lifecycle` 规格"运行的四种结束状态"中根节点结果部分、"取消真正停止执行"的运行中取消场景，以及 `resource-budget` 规格的全部场景（含并行子节点同时超限，用两个假子任务模拟）。再实现：`run` 开始时取得或新建运行上下文，设置给本节点的 `LLMEngine` 和 `ToolManager`，子节点创建时沿用同一个；每轮循环开始检查；单独捕获 `RunCancelled`、`BudgetExceeded`，不重规划，结果 `metadata["run_status"]` 写入"已取消"或"超出预算"及超出项，正常路径写入"完成"或"失败"；子节点因停止而结束时父节点也停止。
   - Verify: `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`
