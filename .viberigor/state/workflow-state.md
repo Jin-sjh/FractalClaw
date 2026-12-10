@@ -9,7 +9,7 @@
 - 分支：main
 - 当前阶段与步骤：S2-4 进行中（S2-3 已于 2026-12-10 经用户确认）
 - 当前需求及其目录：`.viberigor/changes/small-model-delegation-harness/`
-- 本任务起点提交与最近一次提交：阶段 4 尚未开始，起点未定；最近一次提交 29630da
+- 本任务起点提交与最近一次提交：起点 6265d0c；最近一次提交 60dd5c8（第 1 到 4 组完成，全量 261 passed）
 - 阻塞与所需输入：无
 - 下一动作：按 `tasks.md` 从任务 1.1 开始执行
 - 最后更新时间：2026-12-10
@@ -121,7 +121,7 @@
 | S2-1 | 需求与分级 | 范围与验收清楚，定级，生成 `proposal.md`；用户确认 | vr-spec-propose | 已完成 | `proposal.md` 已收窄到 M0 和 M1：7 个能力、19 条验收条件、定级 L3；用户 2026-12-10 确认 | — |
 | S2-2 | 方案 | 生成 `design.md`；L4 写明迁移顺序、兼容窗口、停止条件、回退；用户确认 | vr-spec-propose | 待确认 | `design.md` 已按十二个子系统重写并经工程评审修订；开头新增“本需求的范围”，标明只实现 M0、M1；用户 2026-12-10 确认 | — |
 | S2-3 | 规格与任务 | 规格变更（7 个能力）与 `tasks.md`，覆盖 M0 和 M1 | vr-spec-propose | 已完成 | 7 个规格共 37 条需求、69 个场景；`tasks.md` 10 组 33 个任务，门禁自查通过；用户 2026-12-10 确认 | — |
-| S2-4 | 开发 | 按 `tasks.md` 执行；CP0 在第 7 组和任务 10.1 后 | vr-test-driven-development、vr-incremental-implementation | 进行中 | 进度见 `tasks.md` 与 `verification.md` | — |
+| S2-4 | 开发 | 按 `tasks.md` 执行；CP0 在第 7 组和任务 10.1 后 | vr-test-driven-development、vr-incremental-implementation | 进行中 | 进度见 `tasks.md` 与 `verification.md`；范围外问题 I-001 见 `.viberigor/issues.md` | — |
 | S2-5 | 回归与审查 | — | — | 待执行 | — | — |
 | S2-6 | 交付 | — | — | 待执行 | — | — |
 | S2-7 | 沉淀与归档 | — | — | 待执行 | — | — |

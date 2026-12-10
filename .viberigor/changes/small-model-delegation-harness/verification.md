@@ -27,6 +27,7 @@
 | 4.4 | `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`；`pytest tests/ -q` | 25 passed；254 passed | 实现前：取消场景卡住（测试本身也有错：假工具参数不合规导致工具从未执行，已改正），时长上限、父节点随子节点停止等失败。`BaseAgent.run` 改为外层包装（原主体改名为 `_run_loop`），单独处理 `RunStopped`；`base.py` 中所有 `except Exception` 前加 `except RunStopped: raise`。结束状态用英文常量 completed/failed/cancelled/budget_exceeded，与 Scheduler 的任务状态对应。连续跑 10 次中有 1 次失败未能复现，出现在机器负载较高的那次（14 秒，平时约 10 秒），疑似计时断言（取消 2 秒内结束、时长上限）在负载下不稳，记入未解决 |
 | 4.5 | `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`；`pytest tests/ -q` | 28 passed；257 passed | 实现前 2 个（默认与快速失败两种模式）失败，停止信号照常上抛的测试实现前已通过。异常在 `_execute_task` 内转成失败结果，后续沿用原有的失败处理（计划中记为 FAILED）。停止异常经 `gather` 上抛时同批其他任务不被主动取消，它们在下一个检查点自行结束 |
 | 4.6 | `pytest tests/test_run_lifecycle.py -q`；`pytest tests/ -q` | 21 passed（-k TestScheduler 4 passed）；261 passed | 实现前 3 个失败（完成状态的测试实现前已通过）。`SchedulerConfig` 新增 `budget` 和 `models_config_path`，`entry/main.py` 从 settings.yaml 传入；价格表按模型的 id 和 name 登记。根节点的 `AgentContext.task_id` 现在设为任务标识（原为空，仅用作运行标识，已确认没有其他读取处）。`cancel_task` 原有的立即置为 cancelled 和 `agent.stop()` 保留 |
+| 5.1 | `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`；`pytest tests/ -q` | 17 passed；265 passed | 实现前 4 个全部失败。`test_monitor_events_characterization.py` 未改动。另让 `read_events` 忽略不认识的字段，较新的事件文件在旧读取方上也不会整行丢弃 |
 
 ## 规格一致性
 

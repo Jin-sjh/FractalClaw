@@ -6,7 +6,7 @@ import asyncio
 import json
 import threading
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -43,6 +43,12 @@ class EventType(Enum):
 
     ITERATION_COMPLETED = "iteration_completed"
 
+    # 执行追踪（execution-trace）
+    LLM_CALL = "llm_call"
+    RUN_FINISHED = "run_finished"
+    FALLBACK = "fallback"
+    AUDIT = "audit"
+
 
 @dataclass
 class FractalEvent:
@@ -64,6 +70,9 @@ class FractalEvent:
     success: Optional[bool] = None
     message: str = ""
     metadata: dict[str, Any] = field(default_factory=dict)
+    # 步骤标识（一次模型调用或工具调用）和完整内容在内容存储中的位置；旧事件没有这两个字段
+    span_id: Optional[str] = None
+    content_ref: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
@@ -72,6 +81,9 @@ class FractalEvent:
 
     def to_jsonl(self) -> str:
         return json.dumps(self.to_dict(), ensure_ascii=False) + "\n"
+
+
+_EVENT_FIELDS = {f.name for f in fields(FractalEvent)}
 
 
 class EventCollector:
@@ -209,6 +221,8 @@ class EventCollector:
                     try:
                         data = json.loads(line)
                         data["event_type"] = EventType(data["event_type"])
+                        # 忽略本版本不认识的字段，较新的事件文件也能读
+                        data = {k: v for k, v in data.items() if k in _EVENT_FIELDS}
                         events.append(FractalEvent(**data))
                     except (json.JSONDecodeError, ValueError):
                         continue

@@ -107,7 +107,7 @@
 
 ## 5. 追踪（execution-trace）
 
-- [ ] 5.1 事件模型的扩展
+- [x] 5.1 事件模型的扩展
   - Files: `src/fractalclaw/monitor/events.py`、`tests/test_trace.py`（新增）
   - Steps: 先写测试：新增事件类型 `llm_call`、`run_finished`、`fallback`、`audit`；`FractalEvent` 新增可选字段 `span_id`、`content_ref`；含新字段的事件文件能被 `read_events` 读回，缺少新字段的旧事件行也能读回；`tests/test_monitor_events_characterization.py` 不改动并通过。再实现。
   - Verify: `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`
