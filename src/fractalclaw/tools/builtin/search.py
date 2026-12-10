@@ -51,6 +51,7 @@ class SearchTool(BaseTool):
             ToolResult with search results
         """
         resolved_path = ctx.resolve_path(params.path)
+        ctx.check_path(resolved_path, "read", self.name, original=params.path)
         await ctx.ask_permission(PermissionRequest.for_file_read(resolved_path))
 
         search_path = Path(resolved_path)
@@ -177,6 +178,7 @@ class FindFilesTool(BaseTool):
             ToolResult with found files
         """
         resolved_path = ctx.resolve_path(params.path)
+        ctx.check_path(resolved_path, "read", self.name, original=params.path)
         await ctx.ask_permission(PermissionRequest.for_file_read(resolved_path))
 
         search_path = Path(resolved_path)

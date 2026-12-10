@@ -51,6 +51,45 @@ class ToolContext:
     _permission_callback: Optional[
         Callable[["PermissionRequest"], "PermissionResult"]
     ] = field(default=None, repr=False)
+    _audit_callback: Optional[Callable[[dict[str, Any]], None]] = field(default=None, repr=False)
+
+    def set_audit_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
+        """设置审计回调。越界访问等审计信息经它上报，不影响操作本身。"""
+        self._audit_callback = callback
+
+    def audit(self, info: dict[str, Any]) -> None:
+        """上报一条审计信息；没有设置回调时忽略。"""
+        if self._audit_callback is not None:
+            self._audit_callback(info)
+
+    def check_path(
+        self,
+        path: str,
+        access: str,
+        tool: str,
+        original: Optional[str] = None,
+    ) -> None:
+        """判定工具实际访问的路径是否在工作区之内；越界时上报审计信息，不拦截。
+
+        没有工作区或没有审计回调时不做判定。
+        """
+        if not self.workspace_path or self._audit_callback is None:
+            return
+        from fractalclaw.common.paths import judge_path
+
+        judgement = judge_path(path, self.workspace_path)
+        if judgement.inside:
+            return
+        self.audit(
+            {
+                "kind": "path_outside_workspace",
+                "tool": tool,
+                "access": access,
+                "path": original if original is not None else path,
+                "resolved": str(judgement.resolved),
+                "workspace": str(judgement.workspace),
+            }
+        )
 
     def set_permission_manager(self, manager: "PermissionManager") -> None:
         """Set the permission manager for this context."""
@@ -136,6 +175,7 @@ class ToolContext:
             _permission_manager=self._permission_manager,
             _on_abort=self._on_abort,
             _permission_callback=self._permission_callback,
+            _audit_callback=self._audit_callback,
         )
 
     def resolve_path(self, file_path: str) -> str:

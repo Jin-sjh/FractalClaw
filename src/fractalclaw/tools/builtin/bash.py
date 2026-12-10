@@ -187,6 +187,8 @@ class ListDirectoryTool(BaseTool):
             ToolResult with directory listing
         """
         await ctx.ask_permission(PermissionRequest.for_file_read(params.path))
+        # list_directory 的相对路径以进程当前目录为基准（现有行为），按实际访问的路径判定
+        ctx.check_path(os.path.abspath(params.path), "read", self.name, original=params.path)
 
         path = Path(params.path)
 

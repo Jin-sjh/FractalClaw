@@ -7,7 +7,7 @@
 ## ADDED Requirements
 
 ### Requirement: 文件类工具的路径解析（补记现有行为）
-文件类工具（`read`、`write`、`edit`、`write_chunked`、`search`、`find_files`、`list_directory`）收到相对路径时 SHALL 以节点的工作区为基准解析，收到绝对路径时 SHALL 按原样使用。默认的权限配置下，工作区之外的路径 SHALL 照常允许访问。
+文件类工具（`read`、`write`、`edit`、`write_chunked`、`search`、`find_files`）收到相对路径时 SHALL 以节点的工作区为基准解析，收到绝对路径时 SHALL 按原样使用。`list_directory` 收到相对路径时 SHALL 以进程的当前目录为基准解析（现有行为，本需求不改）。默认的权限配置下，工作区之外的路径 SHALL 照常允许访问。
 
 #### Scenario: 相对路径
 - **GIVEN** 节点工作区为 `W`
@@ -37,7 +37,7 @@
 - **THEN** 结果为不在工作区之内
 
 ### Requirement: 路径越界的审计事件
-文件类工具访问工作区之外的路径时，SHALL 产生一条审计事件，带工具名、访问类型（读或写）、原始路径、解析后的路径和所属节点；操作本身 SHALL 照常进行。节点没有工作区时不做判定、不产生事件。
+文件类工具（含 `list_directory`）实际访问的路径在工作区之外时，SHALL 产生一条审计事件，带工具名、访问类型（读或写）、原始路径、解析后的路径和所属节点；操作本身 SHALL 照常进行。节点没有工作区时不做判定、不产生事件。
 
 #### Scenario: 写入工作区之外
 - **GIVEN** 节点工作区为 `W`

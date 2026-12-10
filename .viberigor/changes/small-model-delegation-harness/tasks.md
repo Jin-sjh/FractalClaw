@@ -66,7 +66,7 @@
   - Steps: 先写测试，覆盖 `tool-contract` 规格的全部场景（补记现有行为的两个场景、假工具超时、未声明超时、bash 命令超时不被截断、内置工具都有超时）。再实现：`BaseTool` 新增可选的类属性 `timeout`；`ToolManager.execute` 用 `asyncio.wait_for` 包住执行，超时值取工具声明，否则取 `ToolConfig.default_timeout`（工厂已从 `tools.default_timeout` 读入 30 秒）；超时时状态为 `TIMEOUT`，结果为说明超时秒数的错误结果。`bash` 的有效超时为本次参数中的命令超时加 10 秒余量；`llm_generate` 声明不短于其模型超时乘以重试次数加一；`tavily_search` 声明 120 秒；其余内置工具用默认值。
   - Verify: `pytest tests/test_tool_timeout.py tests/test_tools_read_characterization.py -q`
   - Depends on: 1.1
-- [ ] 3.2 文件类工具的路径判定与越界审计
+- [x] 3.2 文件类工具的路径判定与越界审计
   - Files: `src/fractalclaw/tools/context.py`、`src/fractalclaw/tools/manager.py`、`src/fractalclaw/tools/builtin/read.py`、`write.py`、`write_chunked.py`、`search.py`、`bash.py`（`list_directory`）、`tests/test_access_audit.py`（新增）
   - Steps: 先写测试，覆盖 `access-control` 规格"文件类工具的路径解析"和"路径越界的审计事件"的全部场景：用一个记录型回调接收审计信息。再实现：`ToolContext` 新增 `check_path(path, access)`，内部用 `common.paths` 判定，越界时调用 `ToolManager` 上设置的审计回调；各文件类工具在 `resolve_path` 之后调用它。`resolve_path` 的返回值不变，操作不拦截。
   - Verify: `pytest tests/test_access_audit.py tests/test_tools_read_characterization.py -q`

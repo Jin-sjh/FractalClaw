@@ -68,6 +68,7 @@ class WriteChunkedTool(BaseTool):
             ToolResult with write status
         """
         resolved_path = ctx.resolve_path(params.file_path)
+        ctx.check_path(resolved_path, "write", self.name, original=params.file_path)
         await ctx.ask_permission(PermissionRequest.for_file_write(resolved_path))
 
         path = Path(resolved_path)

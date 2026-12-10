@@ -97,6 +97,11 @@ class ToolManager:
         self._workspace_path = workspace_path
         self._call_history: list[ToolCall] = []
         self._call_counter = 0
+        self._audit_callback: Optional[Callable[[dict[str, Any]], None]] = None
+
+    def set_audit_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
+        """设置审计回调：工具上报的越界访问等审计信息经它交给调用方。"""
+        self._audit_callback = callback
 
     def register_tool(self, tool: BaseTool) -> None:
         """Register a tool with the manager.
@@ -167,7 +172,9 @@ class ToolManager:
         )
         if self._workspace_path:
             builder = builder.workspace_path(self._workspace_path)
-        return builder.build()
+        context = builder.build()
+        context.set_audit_callback(self._audit_callback)
+        return context
 
     async def execute(
         self,

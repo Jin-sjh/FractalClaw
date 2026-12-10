@@ -46,6 +46,7 @@ class ReadTool(BaseTool):
             ToolResult with file contents
         """
         resolved_path = ctx.resolve_path(params.file_path)
+        ctx.check_path(resolved_path, "read", self.name, original=params.file_path)
         await ctx.ask_permission(PermissionRequest.for_file_read(resolved_path))
 
         path = Path(resolved_path)
