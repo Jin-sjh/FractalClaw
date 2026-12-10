@@ -14,7 +14,7 @@
 
 ## 1. 测试替身与公共基础（common）
 
-- [ ] 1.1 脚本化模型提供方和假工具
+- [x] 1.1 脚本化模型提供方和假工具
   - Files: `tests/fakes.py`（新增）、`tests/test_fakes.py`（新增）
   - Steps: 实现 `ScriptedProvider`（实现 `LLMProvider` 的 `complete` 和 `stream`，按预设顺序返回 `LLMResponse`，记录每次调用收到的消息列表，脚本用完时抛出明确的错误）和 `FakeTool`（`BaseTool` 子类，可设定名称、执行时长、返回的 `ToolResult` 或要抛出的异常、声明的超时）；写一个冒烟测试：用 `ScriptedProvider` 构造 `LLMEngine` 调用一次 `chat`，用 `ToolManager` 执行一次 `FakeTool`。
   - Verify: `pytest tests/test_fakes.py -q`
