@@ -36,6 +36,7 @@
 | 5.7 | `pytest tests/test_trace_cli.py -q`；`pytest tests/ -q`；手动：用脚本化模型跑根节点 1 次、子节点 3 次调用，生成事件文件后执行 `python -m fractalclaw.monitor.trace_cli summary demo --workspace-root <目录>` | 5 passed；294 passed；手动输出可读：Root 1 次、Child 3 次、合计 4 次，token 与成本合计等于两行之和 | 实现前因模块不存在而收集报错。参数是 `.jsonl` 路径或现存文件时直接读，否则当作 task_id 在 `<workspace_root>/.monitor/` 下找。成本部分未知时注明次数，全部未知时显示“未知”。在 Git Bash 中输出中文需 `PYTHONIOENCODING=utf-8`（控制台编码问题，PowerShell 下正常未核实）；表头含中文时列对齐略有偏差 |
 | 6.1 | 文档检查：文件存在，六篇各有出处链接和“与本设计的关系” | 通过 | 六篇的 arXiv 摘要页和 HTML 全文都已打开，但多数只逐字读到正文前段，后段来自自动摘要，文件开头逐篇写明覆盖范围。最重要的待核实项：2512.08296 图 4 的异构团队结果（弱编排、强子 Agent 更好），与本设计的前提方向相反 |
 | 7.1 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw`；基线测试节点标识对照 | 294 passed；ruff 1046（≤1105）；mypy 375（≤379）；原有 147 个测试全部存在 | 验收条件 1 到 12、15 逐条对应测试，写在本文件“验收条件”表中；13 已产出待 CP0 确认，14 留给任务 10.1 |
+| 8.1 | `pytest tests/test_experiments.py -q`；`pytest tests/ -q` | 12 passed；307 passed | 实现前因模块不存在而收集报错。格式错误（缺 id、id 重复、split 不合法、缺任务文本、缺验收条件、验收条件既无 file 也无 command、正则非法）都在加载时报错，信息含任务标识；缺 id 时用序号 #n。命令型验收在产物目录中以 shell 运行，默认超时 120 秒 |
 
 ## 规格一致性
 

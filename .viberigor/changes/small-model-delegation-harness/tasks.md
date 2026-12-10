@@ -161,7 +161,7 @@
 
 ## 8. 实验层（experiment-harness）
 
-- [ ] 8.1 任务集与验收条件
+- [x] 8.1 任务集与验收条件
   - Files: `experiments/__init__.py`、`experiments/harness/__init__.py`、`experiments/harness/taskset.py`（新增）、`tests/test_experiments.py`（新增）
   - Steps: 先写测试，覆盖 `experiment-harness` 规格"任务集"：合法任务集的加载、缺少验收条件时报错并含任务标识、两种验收条件（文件存在且内容匹配、命令退出码为 0）在临时目录上的判定、开发集与留出集的筛选。再实现，任务集用 YAML。
   - Verify: `pytest tests/test_experiments.py -q`
