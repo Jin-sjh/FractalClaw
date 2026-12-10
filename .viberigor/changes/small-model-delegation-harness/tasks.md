@@ -116,7 +116,7 @@
   - Steps: 先写测试，覆盖 `execution-trace` 规格"三级跨度"和"每次模型调用都有用量记录"的全部场景，以及审计信息以 `audit` 事件发出。再实现：Agent 在设置运行上下文时把 `LLMEngine` 的 `on_call` 和 `ToolManager` 的审计回调接到事件发送；每次模型调用和工具调用生成步骤标识；成本按运行上下文的价格表计算，未知时为空并标明。
   - Verify: `pytest tests/test_trace.py -q`
   - Depends on: 3.2、4.3、4.4、5.1
-- [ ] 5.3 内容存储与脱敏
+- [x] 5.3 内容存储与脱敏
   - Files: `src/fractalclaw/monitor/content_store.py`（新增）、`src/fractalclaw/agent/base.py`、`configs/settings.yaml`、`tests/test_trace.py`
   - Steps: 先写测试，覆盖 `execution-trace` 规格"完整内容单独存放并脱敏"的两个场景。再实现：每个步骤的完整内容经 `common.redact` 脱敏后写入 `<workspace_root>/.monitor/<task_id>/content/<span_id>.json`，事件的 `content_ref` 指向它；`trace.store_content` 为假时不写。没有工作区根时不写内容。
   - Verify: `pytest tests/test_trace.py -q`

@@ -89,6 +89,8 @@ class SchedulerConfig:
     budget: dict[str, Any] = field(default_factory=dict)
     # 价格表来源；为空时用仓库的 configs/models.yaml
     models_config_path: str = ""
+    # settings.yaml 的 trace 段：store_content（默认 True）
+    trace: dict[str, Any] = field(default_factory=dict)
 
 
 class Scheduler:
@@ -512,6 +514,8 @@ class Scheduler:
             run_id=task_id,
             limits=self._budget_limits(),
             prices=self._load_prices(),
+            trace_dir=str(Path(self.config.workspace_root) / ".monitor" / task_id),
+            store_content=bool((self.config.trace or {}).get("store_content", True)),
         )
         self._run_contexts[task_id] = run_context
 

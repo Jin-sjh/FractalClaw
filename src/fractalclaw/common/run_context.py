@@ -193,6 +193,11 @@ class RunContext:
     limits: BudgetLimits = field(default_factory=BudgetLimits)
     prices: dict[str, tuple[float, float]] = field(default_factory=dict)
     cancel_token: CancelToken = field(default_factory=CancelToken)
+    # 追踪目录（<workspace_root>/.monitor/<task_id>）；为空时不写内容存储和配置快照
+    trace_dir: Optional[str] = None
+    store_content: bool = True
+    # 追踪写入失败的次数（内容存储等）；大于 0 时结果标明追踪不完整
+    trace_failures: int = 0
     ledger: ResourceLedger = field(init=False)
     stop_error: Optional[BudgetExceeded] = field(default=None, init=False)
     _seen: set[str] = field(default_factory=set, init=False, repr=False)

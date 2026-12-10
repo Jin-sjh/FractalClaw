@@ -49,6 +49,9 @@ class GlobalSettings:
         "max_cost": None,
         "max_seconds": None,
     })
+    trace: dict[str, Any] = field(default_factory=lambda: {
+        "store_content": True,
+    })
 
 
 @dataclass
@@ -151,6 +154,7 @@ class ConfigLoader:
             'planning': default_settings.planning,
             'tools': default_settings.tools,
             'budget': default_settings.budget,
+            'trace': default_settings.trace,
         }
         
         settings_path = self.config_dir / "settings.yaml"
@@ -169,6 +173,7 @@ class ConfigLoader:
             planning=merged.get('planning', {}),
             tools=merged.get('tools', {}),
             budget=merged.get('budget', {}),
+            trace=merged.get('trace', {}),
         )
         
         return self.settings

@@ -14,6 +14,7 @@ from fractalclaw.common.types import TaskComplexity
 from fractalclaw.llm import LLMConfig, LLMEngine, LLMResponse
 from fractalclaw.memory import MemoryConfig, MemoryManager, MemoryType
 from fractalclaw.monitor import EventType, emit_agent_event, emit_event
+from fractalclaw.monitor.content_store import ContentStore
 from fractalclaw.plan import Plan, PlanConfig, PlanManager, Task, TaskPriority, TaskStatus
 from fractalclaw.common.types import TaskStructure
 from fractalclaw.tools import ToolCall, ToolConfig, ToolManager, ToolStatus
@@ -1346,11 +1347,23 @@ Respond with ONLY this JSON (no markdown fences):
             results.append(result)
             self._llm.add_tool_result(call_id, name, self._tool_feedback(result))
 
+            content_ref = self._store_content(
+                span_id,
+                {
+                    "kind": "tool_call",
+                    "tool": name,
+                    "arguments": args,
+                    "output": result.result.output if result.result else None,
+                    "error": result.error,
+                    "status": result.status.value,
+                },
+            )
             emit_agent_event(
                 EventType.TOOL_RESULT,
                 self,
                 task_id=self._trace_task_id(),
                 span_id=span_id,
+                content_ref=content_ref,
                 tool_name=name,
                 message=f"Tool result: {name}",
                 metadata={
@@ -1682,15 +1695,38 @@ If needs_subagents is false, set "agents" to [].
     def _trace_task_id(self) -> Optional[str]:
         return self._run_context.run_id if self._run_context is not None else None
 
+    def _store_content(self, span_id: str, payload: dict[str, Any]) -> Optional[str]:
+        """把步骤的完整内容脱敏后写入内容存储，返回 content_ref；未启用或写入失败时返回 None。"""
+        store = ContentStore.for_run(self._run_context)
+        if store is None:
+            return None
+        try:
+            return store.write(span_id, {"span_id": span_id, "node_id": self._id, **payload})
+        except Exception:
+            if self._run_context is not None:
+                self._run_context.trace_failures += 1
+            return None
+
     def _on_llm_call(self, info: dict[str, Any]) -> None:
-        """模型调用结束：发出 llm_call 事件，带用量、成本和耗时。完整内容由内容存储另行保存。"""
+        """模型调用结束：发出 llm_call 事件，带用量、成本和耗时；完整输入和回复写入内容存储。"""
         span_id = self._new_span_id()
         cost = info.get("cost")
+        content_ref = self._store_content(
+            span_id,
+            {
+                "kind": "llm_call",
+                "model": info.get("model"),
+                "messages": info.get("messages"),
+                "response": info.get("response"),
+                "error": info.get("error"),
+            },
+        )
         emit_agent_event(
             EventType.LLM_CALL,
             self,
             task_id=self._trace_task_id(),
             span_id=span_id,
+            content_ref=content_ref,
             success=info.get("success"),
             message=f"LLM call: {info.get('model')}",
             metadata={

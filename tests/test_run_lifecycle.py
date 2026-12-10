@@ -100,7 +100,8 @@ class TestBashCancellation:
         manager = ToolManager(ToolConfig(), workspace_path=str(tmp_path))
         manager.register_tool(BashTool())
 
-        call = await manager.execute("bash", {"command": f'"{sys.executable}" "{script}"', "timeout": 2})
+        # 留足 Python 启动时间：负载高时 2 秒内子进程可能还没写出 pid
+        call = await manager.execute("bash", {"command": f'"{sys.executable}" "{script}"', "timeout": 6})
 
         assert "timed out" in call.result.output
         await asyncio.sleep(0.3)

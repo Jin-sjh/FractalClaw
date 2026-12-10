@@ -161,3 +161,70 @@ class TestAuditEvents:
         assert [a.metadata["kind"] for a in audits] == ["path_outside_workspace"]
         assert audits[0].agent_id == agent.id
         assert audits[0].tool_name == "read"
+
+
+# ---- 内容存储与脱敏（任务 5.3）
+
+
+class TestContentStore:
+    async def test_secret_not_stored_in_plaintext(self, collector, tmp_path, monkeypatch):
+        secret = "sk-content-secret-0123456789"
+        monkeypatch.setenv("TEST_API_KEY", secret)
+        tool = make_fake_tool("fake", output=f"token is {secret}")
+        agent, _ = make_root([tool_call("fake", {"value": "1"}), text("done")] + [text("ok")] * 3, tools=[tool])
+        trace_dir = tmp_path / ".monitor" / "t1"
+        run = RunContext(run_id="t1", trace_dir=str(trace_dir))
+
+        await agent.run(AgentContext(task="t", metadata={"run_context": run}))
+
+        files = list((trace_dir / "content").glob("*.json"))
+        assert files
+        for f in files:
+            assert secret not in f.read_text(encoding="utf-8")
+
+        events = collector.read_events("t1") if collector.stop() is None else []
+        tool_result = next(e for e in events if e.event_type is EventType.TOOL_RESULT)
+        stored = json.loads((tmp_path / ".monitor" / tool_result.content_ref).read_text(encoding="utf-8"))
+        assert stored["kind"] == "tool_call"
+        assert stored["arguments"] == {"value": "1"}
+        assert "***REDACTED***" in stored["output"]
+
+        llm = [e for e in events if e.event_type is EventType.LLM_CALL]
+        assert all(e.content_ref for e in llm)
+        first = json.loads((tmp_path / ".monitor" / llm[0].content_ref).read_text(encoding="utf-8"))
+        assert first["kind"] == "llm_call"
+        assert first["messages"] and "response" in first
+
+    async def test_disabled_store_writes_nothing(self, collector, tmp_path):
+        agent, _ = make_root([tool_call("fake", {"value": "1"}), text("done")] + [text("ok")] * 3)
+        trace_dir = tmp_path / ".monitor" / "t1"
+        run = RunContext(run_id="t1", trace_dir=str(trace_dir), store_content=False)
+
+        await agent.run(AgentContext(task="t", metadata={"run_context": run}))
+
+        assert not (trace_dir / "content").exists()
+        llm = _events(collector, EventType.LLM_CALL)
+        assert llm and all(e.content_ref is None for e in llm)
+        assert run.ledger.totals().calls == len(llm)
+
+    async def test_no_trace_dir_writes_nothing(self, collector, tmp_path):
+        agent, _ = make_root([text("done")])
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+        [event] = _events(collector, EventType.LLM_CALL)
+        assert event.content_ref is None
+
+    async def test_scheduler_sets_trace_dir(self, tmp_path):
+        from tests.test_run_lifecycle import _scheduler
+
+        agent, _ = make_root([tool_call("fake", {"value": "1"}), text("done")] + [text("ok")] * 3)
+        scheduler, task_id = _scheduler(tmp_path, agent)
+        await scheduler.execute_task(task_id)
+        assert list((tmp_path / ".monitor" / task_id / "content").glob("*.json"))
+
+    async def test_scheduler_respects_store_content_false(self, tmp_path):
+        from tests.test_run_lifecycle import _scheduler
+
+        agent, _ = make_root([text("done")])
+        scheduler, task_id = _scheduler(tmp_path, agent, trace={"store_content": False})
+        await scheduler.execute_task(task_id)
+        assert not (tmp_path / ".monitor" / task_id / "content").exists()

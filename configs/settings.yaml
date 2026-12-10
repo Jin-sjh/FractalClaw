@@ -19,6 +19,10 @@ budget:
   max_cost: null      # 按 models.yaml 的 pricing 计算；价格未知的调用不计入
   max_seconds: null   # 运行的墙钟时长
 
+# 执行追踪：每个模型调用和工具调用的完整内容脱敏后写入 <workspace_root>/.monitor/<task_id>/content/
+trace:
+  store_content: true
+
 memory:
   max_working_entries: 10
   enable_persistence: true
