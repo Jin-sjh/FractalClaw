@@ -109,20 +109,22 @@ class BashTool(BaseTool):
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
                 env=env,
+                **_new_process_group_kwargs(),
             )
 
-            try:
-                stdout, stderr = await asyncio.wait_for(
-                    process.communicate(),
-                    timeout=timeout,
-                )
-            except asyncio.TimeoutError:
-                process.kill()
-                await process.wait()
+            outcome, stdout, stderr = await _communicate(process, timeout, ctx)
+            if outcome == "timeout":
                 logger.warning(f"Command timed out after {timeout} seconds: {params.command[:50]}")
                 return ToolResult.error(
                     title="bash",
                     error_message=f"Command timed out after {timeout} seconds",
+                )
+            if outcome == "cancelled":
+                logger.warning(f"Command cancelled: {params.command[:50]}")
+                return ToolResult.error(
+                    title="bash",
+                    error_message="Command cancelled",
+                    cancelled=True,
                 )
 
             stdout_str = stdout.decode("utf-8", errors="replace")
@@ -154,6 +156,158 @@ class BashTool(BaseTool):
                 title="bash",
                 error_message=f"Failed to execute command: {e}",
             )
+
+
+def _new_process_group_kwargs() -> dict:
+    """让命令在独立的进程组中运行，终止时能连同它启动的子进程一起结束。"""
+    if os.name == "nt":
+        import subprocess
+
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def _terminate_tree_windows(root_pid: int) -> bool:
+    """用进程快照找出 root_pid 的全部后代并逐个终止。成功返回 True，失败时由调用方退回 taskkill。
+
+    taskkill 在本机上需要 2 秒以上，直接调用 Win32 接口可以立即结束。
+    """
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        TH32CS_SNAPPROCESS = 0x00000002
+        PROCESS_TERMINATE = 0x0001
+
+        class PROCESSENTRY32W(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", wintypes.DWORD),
+                ("cntUsage", wintypes.DWORD),
+                ("th32ProcessID", wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.c_void_p),
+                ("th32ModuleID", wintypes.DWORD),
+                ("cntThreads", wintypes.DWORD),
+                ("th32ParentProcessID", wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260),
+            ]
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        snapshot = kernel32.CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0)
+        if not snapshot or snapshot == wintypes.HANDLE(-1).value:
+            return False
+        children: dict[int, list[int]] = {}
+        try:
+            entry = PROCESSENTRY32W()
+            entry.dwSize = ctypes.sizeof(PROCESSENTRY32W)
+            ok = kernel32.Process32FirstW(snapshot, ctypes.byref(entry))
+            while ok:
+                children.setdefault(entry.th32ParentProcessID, []).append(entry.th32ProcessID)
+                ok = kernel32.Process32NextW(snapshot, ctypes.byref(entry))
+        finally:
+            kernel32.CloseHandle(snapshot)
+
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+
+        def created_at(pid: int) -> Optional[int]:
+            handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+            if not handle:
+                return None
+            try:
+                times = [wintypes.FILETIME() for _ in range(4)]
+                if not kernel32.GetProcessTimes(handle, *[ctypes.byref(t) for t in times]):
+                    return None
+                return (times[0].dwHighDateTime << 32) | times[0].dwLowDateTime
+            finally:
+                kernel32.CloseHandle(handle)
+
+        # PID 会被复用：只把创建时间不早于父进程的进程当作它的子进程
+        order: list[int] = []
+        stack = [(root_pid, created_at(root_pid))]
+        while stack:
+            pid, parent_created = stack.pop()
+            order.append(pid)
+            for child in children.get(pid, []):
+                if child in order or child == pid:
+                    continue
+                child_created = created_at(child)
+                if parent_created is not None and (child_created is None or child_created < parent_created):
+                    continue
+                stack.append((child, child_created))
+        # 先终止后代，最后终止 shell
+        for pid in reversed(order):
+            handle = kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
+            if handle:
+                kernel32.TerminateProcess(handle, 1)
+                kernel32.CloseHandle(handle)
+        return True
+    except Exception:
+        return False
+
+
+async def _kill_process_tree(process: asyncio.subprocess.Process) -> None:
+    """终止 shell 及其启动的全部子进程。只杀 shell 时，孙进程会继续占用输出管道。"""
+    if process.returncode is None:
+        try:
+            if os.name == "nt":
+                if not _terminate_tree_windows(process.pid):
+                    killer = await asyncio.create_subprocess_exec(
+                        "taskkill", "/F", "/T", "/PID", str(process.pid),
+                        stdout=asyncio.subprocess.DEVNULL,
+                        stderr=asyncio.subprocess.DEVNULL,
+                    )
+                    await killer.wait()
+            else:
+                import signal
+
+                os.killpg(process.pid, signal.SIGKILL)
+        except (ProcessLookupError, OSError):
+            pass
+        try:
+            process.kill()
+        except ProcessLookupError:
+            pass
+    try:
+        await asyncio.wait_for(process.wait(), timeout=5)
+    except asyncio.TimeoutError:
+        logger.warning("Process %s did not exit after kill", process.pid)
+
+
+async def _communicate(
+    process: asyncio.subprocess.Process,
+    timeout: float,
+    ctx: ToolContext,
+) -> tuple[str, bytes, bytes]:
+    """等待命令结束，期间响应取消。返回 (结果, stdout, stderr)，结果为 done、timeout 或 cancelled。"""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    communicate = asyncio.ensure_future(process.communicate())
+    try:
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                outcome = "timeout"
+                break
+            done, _ = await asyncio.wait({communicate}, timeout=min(0.1, remaining))
+            if done:
+                stdout, stderr = communicate.result()
+                return "done", stdout, stderr
+            if ctx.is_aborted():
+                outcome = "cancelled"
+                break
+    except asyncio.CancelledError:
+        await _kill_process_tree(process)
+        communicate.cancel()
+        raise
+    await _kill_process_tree(process)
+    try:
+        await asyncio.wait_for(communicate, timeout=2)
+    except (asyncio.TimeoutError, asyncio.CancelledError):
+        communicate.cancel()
+    return outcome, b"", b""
 
 
 class ListDirectoryParameters(ToolParameters):

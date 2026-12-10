@@ -22,6 +22,7 @@
 | 3.1 | `pytest tests/test_tool_timeout.py tests/test_tools_read_characterization.py -q`；`pytest tests/ -q` | 全量 217 passed（含指定文件） | 实现前 5 个失败（无超时、无 `get_timeout`）。bash 总超时 = 命令超时 + 10 秒；`llm_generate` 声明 300 秒（60 秒 × 4 次尝试另加余量）；`tavily_search` 120 秒；其余用 `tools.default_timeout`（30 秒）。同步实现的工具不受超时约束。"bash 命令运行 40 秒不被截断"的场景以超时取值的断言代替，没有实际运行 40 秒 |
 | 3.2 | `pytest tests/test_access_audit.py tests/test_tools_read_characterization.py -q`；`pytest tests/ -q` | 全量 228 passed（含指定文件） | 实现前 11 个全部失败（`set_audit_callback` 不存在）。写测试时发现规格的补记有误：`list_directory` 不按工作区解析相对路径，而是以进程当前目录为基准；已更正 `specs/access-control/spec.md`，`list_directory` 按实际访问的路径判定 |
 | 4.1 | `pytest tests/test_llm_engine.py -q`；`pytest tests/ -q` | 14 passed；237 passed | 实现前 8 个失败。流式用量经 ContextVar 传回引擎，并行任务互不干扰。测试中绕过提供方的构造函数，原因见 `.viberigor/issues.md` I-001（当前环境下构造真实提供方会抛出 TypeError，改动前即如此）。`_stream_and_collect` 的分块列表在重试之间不清空（已有问题，在本任务改动的函数里），留待阶段小结由用户决定 |
+| 4.2 | `pytest tests/test_run_lifecycle.py -q`；`pytest tests/ -q` | 4 passed；241 passed | 实现前 4 个失败。另发现并修复：Windows 上 bash 命令超时只杀 shell，孙进程继续占用输出管道，命令超时实际不生效（测试中 2 秒的命令超时拖到 12 秒的外层超时才结束）。改为终止整个进程树；`taskkill` 本机耗时约 2.3 秒，超过规格的 2 秒，Windows 上改用进程快照加 `TerminateProcess`（按创建时间排除 PID 复用），失败时退回 `taskkill`。POSIX 上使用新会话加 `killpg`，本机未验证 |
 
 ## 规格一致性
 

@@ -12,6 +12,7 @@ from typing import Any, Callable, Optional
 
 from pydantic import ValidationError as PydanticValidationError
 
+from fractalclaw.common.run_context import RunContext
 from fractalclaw.tools.base import (
     BaseTool,
     ToolExecutionError,
@@ -98,6 +99,13 @@ class ToolManager:
         self._call_history: list[ToolCall] = []
         self._call_counter = 0
         self._audit_callback: Optional[Callable[[dict[str, Any]], None]] = None
+        self._run_context: Optional[RunContext] = None
+        self._node_id: str = ""
+
+    def set_run_context(self, run_context: Optional[RunContext], node_id: str) -> None:
+        """设置运行上下文：每次工具调用前检查取消和预算，取消信号传给正在执行的工具。"""
+        self._run_context = run_context
+        self._node_id = node_id
 
     def set_audit_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
         """设置审计回调：工具上报的越界访问等审计信息经它交给调用方。"""
@@ -172,6 +180,8 @@ class ToolManager:
         )
         if self._workspace_path:
             builder = builder.workspace_path(self._workspace_path)
+        if self._run_context is not None:
+            builder = builder.abort_handler(self._run_context.cancel_token.is_cancelled)
         context = builder.build()
         context.set_audit_callback(self._audit_callback)
         return context
@@ -199,6 +209,9 @@ class ToolManager:
             ToolValidationError: If arguments are invalid
             ToolExecutionError: If execution fails
         """
+        if self._run_context is not None:
+            self._run_context.check()
+
         tool = self.get_tool(name)
         if tool is None:
             raise ToolNotFoundError(name)
@@ -255,7 +268,9 @@ class ToolManager:
                 )
 
             call.result = result
-            call.status = ToolStatus.SUCCESS
+            call.status = (
+                ToolStatus.CANCELLED if result.metadata.get("cancelled") else ToolStatus.SUCCESS
+            )
 
             if self.config.on_tool_end:
                 self.config.on_tool_end(call)

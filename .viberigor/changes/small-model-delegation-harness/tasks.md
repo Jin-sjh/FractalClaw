@@ -79,7 +79,7 @@
   - Steps: 先写测试：设置运行上下文后，每次调用前执行取消和预算检查，已取消或已超限时不调用提供方并抛出对应异常；每次调用结束后把 token、成本、耗时记入账本并调用 `on_call` 回调，回调收到节点标识、模型标识、用量、成本、耗时、是否成功、错误类别、是否流式、用量是否估算、完整输入消息和回复；重试后仍失败也触发回调；流式调用在提供方给出用量时用它，否则按文本长度估算并标明。再实现：`LLMEngine.set_run_context`、`set_callbacks` 新增 `on_call`；`OpenAICompatibleProvider.stream` 请求中带上包含用量的选项，把最后一块的用量存在提供方实例上供引擎读取；提供方拒绝该选项时去掉它重试一次。没有运行上下文时引擎行为与现在一致。
   - Verify: `pytest tests/test_llm_engine.py -q`
   - Depends on: 1.2、2.1
-- [ ] 4.2 工具调用的检查点与取消时终止子进程
+- [x] 4.2 工具调用的检查点与取消时终止子进程
   - Files: `src/fractalclaw/tools/manager.py`、`src/fractalclaw/tools/context.py`、`src/fractalclaw/tools/builtin/bash.py`、`tests/test_run_lifecycle.py`（新增）
   - Steps: 先写测试：已取消或已超限时 `ToolManager.execute` 不执行工具并抛出对应异常；`bash` 运行一个持续 30 秒的命令（用 `python -c "import time; time.sleep(30)"`，跨平台）时发出取消，子进程在 2 秒内被终止。再实现：`ToolManager.set_run_context`；工具上下文的 `abort_handler` 接到取消令牌；`bash` 等待子进程时同时等待取消信号，取消时终止进程并以取消结果返回。
   - Verify: `pytest tests/test_run_lifecycle.py -q`
