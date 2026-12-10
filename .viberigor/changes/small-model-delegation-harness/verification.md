@@ -34,6 +34,7 @@
 | 5.5 | `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`；`pytest tests/ -q` | 34 passed；282 passed | 实现前 2 个失败（“追踪完整时不标明”的测试实现前已通过）。`EventCollector` 分别计数写入失败（按批次）和回调异常，回调异常不再静默而是记警告日志；`Scheduler` 把事件计数与内容存储、配置快照的失败（`RunContext.trace_failures`）相加后写入结果。`run_finished` 本身写入失败时已无法反映到结果中，这一点由 5.6 的补发处理 |
 | 5.6 | `pytest tests/test_fallback_events.py tests/test_config_generator.py tests/test_factory.py -q`；`pytest tests/ -q` | 27 passed；289 passed | 实现前 7 个全部失败。六个兜底点代码：plan_parse_failed、config_generation_fallback（未设提供方和模型分析失败两处）、tool_args_invalid_json、output_fallback、unknown_tool_skipped、trace_write_failed。公共函数 `monitor.events.emit_fallback`。追踪写入失败的那一处：失败时计数并记下丢失的事件数，下一次写入成功时在同一批之前补写一条 fallback 事件。各处兜底行为本身未改 |
 | 5.7 | `pytest tests/test_trace_cli.py -q`；`pytest tests/ -q`；手动：用脚本化模型跑根节点 1 次、子节点 3 次调用，生成事件文件后执行 `python -m fractalclaw.monitor.trace_cli summary demo --workspace-root <目录>` | 5 passed；294 passed；手动输出可读：Root 1 次、Child 3 次、合计 4 次，token 与成本合计等于两行之和 | 实现前因模块不存在而收集报错。参数是 `.jsonl` 路径或现存文件时直接读，否则当作 task_id 在 `<workspace_root>/.monitor/` 下找。成本部分未知时注明次数，全部未知时显示“未知”。在 Git Bash 中输出中文需 `PYTHONIOENCODING=utf-8`（控制台编码问题，PowerShell 下正常未核实）；表头含中文时列对齐略有偏差 |
+| 6.1 | 文档检查：文件存在，六篇各有出处链接和“与本设计的关系” | 通过 | 六篇的 arXiv 摘要页和 HTML 全文都已打开，但多数只逐字读到正文前段，后段来自自动摘要，文件开头逐篇写明覆盖范围。最重要的待核实项：2512.08296 图 4 的异构团队结果（弱编排、强子 Agent 更好），与本设计的前提方向相反 |
 
 ## 规格一致性
 

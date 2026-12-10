@@ -144,7 +144,7 @@
 
 ## 6. 外部证据核对
 
-- [ ] 6.1 论文原文与本设计的差异对照
+- [x] 6.1 论文原文与本设计的差异对照
   - Files: `.viberigor/changes/small-model-delegation-harness/research/papers-diff.md`（新增）
   - Steps: 阅读 `design.md`"外部证据"列出的每篇论文的原文；逐篇记录核实后的数字、与摘要不一致之处、与本设计五个研究问题的关系；结论写明哪些研究问题已有答案、是否建议在 CP0 缩小研究范围。
   - Verify: 文件存在，每篇论文都有出处链接和"与本设计的关系"一段；在 CP0 汇报
