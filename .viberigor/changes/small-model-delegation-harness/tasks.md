@@ -94,7 +94,7 @@
   - Steps: 先写测试，覆盖 `run-lifecycle` 规格"运行的四种结束状态"中根节点结果部分、"取消真正停止执行"的运行中取消场景，以及 `resource-budget` 规格的全部场景（含并行子节点同时超限，用两个假子任务模拟）。再实现：`run` 开始时取得或新建运行上下文，设置给本节点的 `LLMEngine` 和 `ToolManager`，子节点创建时沿用同一个；每轮循环开始检查；单独捕获 `RunCancelled`、`BudgetExceeded`，不重规划，结果 `metadata["run_status"]` 写入"已取消"或"超出预算"及超出项，正常路径写入"完成"或"失败"；子节点因停止而结束时父节点也停止。
   - Verify: `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`
   - Depends on: 2.2、4.1、4.2
-- [ ] 4.5 并行批次的异常隔离
+- [x] 4.5 并行批次的异常隔离
   - Files: `src/fractalclaw/agent/execution.py`、`tests/test_run_lifecycle.py`
   - Steps: 先写会失败的测试，覆盖 `run-lifecycle` 规格"并行批次中的异常隔离"的两个场景（让 `_execute_subtask` 对其中一个任务抛出异常）。再实现：`_execute_task` 捕获异常并返回带 `task_id` 和异常信息的失败结果，计划中该任务记为失败；`RunCancelled`、`BudgetExceeded` 照常向上抛出。
   - Verify: `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`

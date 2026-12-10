@@ -262,3 +262,61 @@ class TestParentStopsWithChild:
         with pytest.raises(RunStopped):
             await parent._execute_delegated_task(child, Task(id="t1", name="sub", description="sub"), parent_ctx)
         assert child_provider.call_count == 0
+
+
+# ---- 并行批次中的异常隔离（任务 4.5）
+
+from fractalclaw.agent.base import AgentResult
+from fractalclaw.agent.execution import DelegationGovernance, ExecutionWavePlan, PlanExecutionEngine
+from fractalclaw.plan.manager import Plan, Task as PlanTask
+from fractalclaw.plan import TaskStatus
+
+
+class _StubAgent:
+    def __init__(self, raise_for=None, stop_for=None):
+        self.raise_for = raise_for
+        self.stop_for = stop_for
+
+    async def _execute_subtask(self, task, context):
+        await asyncio.sleep(0.05)
+        if task.id == self.raise_for:
+            raise ValueError(f"exploded in {task.id}")
+        if task.id == self.stop_for:
+            raise RunCancelled()
+        return AgentResult(success=True, output=f"ok-{task.id}", metadata={"task_id": task.id})
+
+
+def _batch(n=3):
+    root = PlanTask(id="root", name="root", description="root")
+    tasks = [PlanTask(id=f"t{i}", name=f"t{i}", description=f"t{i}") for i in range(1, n + 1)]
+    root.subtasks.extend(tasks)
+    plan = Plan(id="p", name="p", description="p", root_task=root)
+    return plan, ExecutionWavePlan(wave_id="w1", parallel_tasks=tasks)
+
+
+def _engine(fail_fast=False):
+    config = PlanConfig(enable_parallel=True, max_parallel_subtasks=3, fail_fast_on_parallel_error=fail_fast)
+    return PlanExecutionEngine(config, DelegationGovernance(config))
+
+
+class TestParallelIsolation:
+    @pytest.mark.parametrize("fail_fast", [False, True])
+    async def test_one_task_raises(self, fail_fast):
+        plan, wave = _batch()
+        results = await _engine(fail_fast)._execute_parallel_batch(
+            _StubAgent(raise_for="t2"), plan, wave, AgentContext(task="t")
+        )
+
+        by_id = {r.metadata["task_id"]: r for r in results}
+        assert set(by_id) == {"t1", "t2", "t3"}
+        assert not by_id["t2"].success
+        assert "exploded in t2" in by_id["t2"].error
+        assert by_id["t1"].output == "ok-t1" and by_id["t3"].output == "ok-t3"
+        assert plan.get_task_by_id("t2").status == TaskStatus.FAILED
+
+    async def test_stop_signal_still_propagates(self):
+        plan, wave = _batch()
+        with pytest.raises(RunCancelled):
+            await _engine()._execute_parallel_batch(
+                _StubAgent(stop_for="t2"), plan, wave, AgentContext(task="t")
+            )

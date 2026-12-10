@@ -7,6 +7,7 @@ import hashlib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Optional
 
+from fractalclaw.common.run_context import RunStopped
 from fractalclaw.monitor import EventType, emit_agent_event
 from fractalclaw.plan import Plan, PlanConfig, Task, TaskPriority, TaskStatus
 
@@ -469,7 +470,22 @@ class PlanExecutionEngine:
     ) -> "AgentResult":
         task.metadata["parallel_wave"] = wave_id
         plan.update_task_status(task.id, TaskStatus.RUNNING)
-        result = await agent._execute_subtask(task, context)
+        try:
+            result = await agent._execute_subtask(task, context)
+        except RunStopped:
+            # 取消和超出预算要停止整个运行，照常向上抛出
+            raise
+        except Exception as exc:
+            # 单个子任务的异常只让它自己失败，不影响同一批的其他子任务
+            from .base import AgentResult
+
+            error_text = f"{type(exc).__name__}: {exc}"
+            result = AgentResult(
+                success=False,
+                output="",
+                error=error_text,
+                metadata={"task_id": task.id, "failure_reason": error_text, "exception": True},
+            )
         result.metadata.setdefault("task_id", task.id)
         result.metadata["parallel_wave"] = wave_id
         result.metadata["executed_in_parallel"] = executed_in_parallel
