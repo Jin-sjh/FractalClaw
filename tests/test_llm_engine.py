@@ -53,3 +53,161 @@ class TestContinueChat:
         await engine.chat("task")
         await engine.continue_chat()
         assert provider.calls[1][0].role == MessageRole.SYSTEM
+
+
+import pytest
+
+from fractalclaw.common.run_context import BudgetExceeded, BudgetLimits, RunCancelled, RunContext
+from fractalclaw.llm.engine import LLMException
+
+
+def _metered(script, stream=False, prices=None, limits=None):
+    engine, provider = _engine(script, stream=stream)
+    run = RunContext(run_id="r1", prices=prices or {}, limits=limits or BudgetLimits())
+    calls = []
+    engine.set_run_context(run, "node-1")
+    engine.set_callbacks(on_call=calls.append)
+    return engine, provider, run, calls
+
+
+class TestCheckpoints:
+    async def test_cancelled_run_does_not_call_provider(self):
+        engine, provider, run, _ = _metered([text("x")])
+        run.cancel_token.cancel()
+        with pytest.raises(RunCancelled):
+            await engine.chat("task")
+        assert provider.call_count == 0
+
+    async def test_exceeded_budget_does_not_call_provider(self):
+        engine, provider, run, _ = _metered(
+            [text("a", usage={"prompt_tokens": 50, "completion_tokens": 0, "total_tokens": 50}), text("b")],
+            limits=BudgetLimits(max_tokens=10),
+        )
+        await engine.chat("task")
+        with pytest.raises(BudgetExceeded):
+            await engine.continue_chat()
+        assert provider.call_count == 1
+
+    async def test_without_run_context_behaves_as_before(self):
+        engine, provider = _engine([text("x")])
+        response = await engine.chat("task")
+        assert response.content == "x"
+
+
+class TestMetering:
+    async def test_usage_is_recorded_and_reported(self):
+        engine, _, run, calls = _metered(
+            [text("hi", usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120})],
+            prices={"m": (0.01, 0.03)},
+        )
+        await engine.chat("task")
+
+        usage = run.ledger.node("node-1")
+        assert (usage.calls, usage.input_tokens, usage.output_tokens) == (1, 100, 20)
+        assert usage.cost == pytest.approx(0.0016)
+        call = calls[0]
+        assert call["node_id"] == "node-1"
+        assert call["model"] == "m"
+        assert call["input_tokens"] == 100
+        assert call["output_tokens"] == 20
+        assert call["cost"] == pytest.approx(0.0016)
+        assert call["duration"] >= 0
+        assert call["success"] is True
+        assert call["streamed"] is False
+        assert call["usage_estimated"] is False
+        assert call["messages"][-1]["content"] == "task"
+        assert call["response"]["content"] == "hi"
+
+    async def test_unknown_price_gives_none_cost(self):
+        engine, _, run, calls = _metered([text("hi")])
+        await engine.chat("task")
+        assert calls[0]["cost"] is None
+        assert run.ledger.totals().unknown_cost_calls == 1
+
+    async def test_streaming_without_usage_is_estimated(self):
+        engine, _, run, calls = _metered([text("streamed answer")], stream=True)
+        await engine.chat("a task of some length")
+        call = calls[0]
+        assert call["streamed"] is True
+        assert call["usage_estimated"] is True
+        assert call["input_tokens"] > 0
+        assert call["output_tokens"] > 0
+        assert run.ledger.node("node-1").calls == 1
+
+    async def test_failed_call_is_reported(self):
+        engine, _, _, calls = _metered([RuntimeError("401 unauthorized")])
+        with pytest.raises(LLMException):
+            await engine.chat("task")
+        assert calls[0]["success"] is False
+        assert calls[0]["error_type"] == "auth_error"
+
+
+class _FakeChunk:
+    def __init__(self, content=None, usage=None):
+        delta = type("Delta", (), {"content": content})()
+        self.choices = [type("Choice", (), {"delta": delta})()] if content is not None else []
+        self.usage = usage
+
+
+class _FakeStream:
+    def __init__(self, chunks):
+        self._chunks = chunks
+
+    def __aiter__(self):
+        self._it = iter(self._chunks)
+        return self
+
+    async def __anext__(self):
+        try:
+            return next(self._it)
+        except StopIteration:
+            raise StopAsyncIteration
+
+
+class _FakeCompletions:
+    def __init__(self, reject_stream_options=False):
+        self.kwargs_seen = []
+        self.reject_stream_options = reject_stream_options
+
+    async def create(self, **kwargs):
+        self.kwargs_seen.append(kwargs)
+        if self.reject_stream_options and "stream_options" in kwargs:
+            raise RuntimeError("400 unknown parameter: stream_options")
+        usage = type("U", (), {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10})()
+        return _FakeStream([_FakeChunk("he"), _FakeChunk("llo"), _FakeChunk(usage=usage)])
+
+
+def _openai_provider(completions):
+    from fractalclaw.llm.engine import OpenAICompatibleProvider
+
+    # 绕过构造函数：只测 stream 的用量处理，不建立真实的客户端
+    provider = OpenAICompatibleProvider.__new__(OpenAICompatibleProvider)
+    provider._default_model = "m"
+    provider._client = type("C", (), {"chat": type("Ch", (), {"completions": completions})()})()
+    return provider
+
+
+class TestOpenAIStreamingUsage:
+    async def test_stream_reports_provider_usage(self):
+        completions = _FakeCompletions()
+        engine = LLMEngine(LLMConfig(model="m", stream=True, max_retries=0), provider=_openai_provider(completions))
+        run = RunContext(run_id="r1")
+        calls = []
+        engine.set_run_context(run, "n")
+        engine.set_callbacks(on_call=calls.append)
+
+        response = await engine.chat("task")
+
+        assert response.content == "hello"
+        assert completions.kwargs_seen[0]["stream_options"] == {"include_usage": True}
+        assert calls[0]["input_tokens"] == 7
+        assert calls[0]["output_tokens"] == 3
+        assert calls[0]["usage_estimated"] is False
+        assert response.usage["prompt_tokens"] == 7
+
+    async def test_stream_options_rejected_falls_back(self):
+        completions = _FakeCompletions(reject_stream_options=True)
+        engine = LLMEngine(LLMConfig(model="m", stream=True, max_retries=0), provider=_openai_provider(completions))
+        response = await engine.chat("task")
+        assert response.content == "hello"
+        assert "stream_options" not in completions.kwargs_seen[-1]

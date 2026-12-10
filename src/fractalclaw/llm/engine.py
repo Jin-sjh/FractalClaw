@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import time
 from abc import ABC, abstractmethod
@@ -12,7 +13,14 @@ from typing import Any, AsyncIterator, Callable, Optional
 
 import httpx
 
+from fractalclaw.common.run_context import RunContext
+
 logger = logging.getLogger(__name__)
+
+# 流式调用结束时由提供方写入用量。ContextVar 按 asyncio 任务隔离，并行的节点互不干扰。
+_STREAM_USAGE: contextvars.ContextVar[Optional[dict[str, int]]] = contextvars.ContextVar(
+    "fractalclaw_stream_usage", default=None
+)
 
 
 class LLMErrorType(Enum):
@@ -167,6 +175,14 @@ class LLMEngine:
         self._on_tool_call: Optional[Callable[[dict[str, Any]], None]] = None
         self._circuit_breaker = circuit_breaker or CircuitBreaker()
         self._on_error: Optional[Callable[[LLMException], None]] = None
+        self._on_call: Optional[Callable[[dict[str, Any]], None]] = None
+        self._run_context: Optional[RunContext] = None
+        self._node_id: str = ""
+
+    def set_run_context(self, run_context: Optional[RunContext], node_id: str) -> None:
+        """设置运行上下文：每次调用前检查取消和预算，调用后把用量记入账本。"""
+        self._run_context = run_context
+        self._node_id = node_id
 
     def set_provider(self, provider: LLMProvider) -> None:
         self._provider = provider
@@ -198,11 +214,17 @@ class LLMEngine:
         on_token: Optional[Callable[[str], None]] = None,
         on_tool_call: Optional[Callable[[dict[str, Any]], None]] = None,
         on_error: Optional[Callable[[LLMException], None]] = None,
+        on_call: Optional[Callable[[dict[str, Any]], None]] = None,
     ) -> None:
-        self._on_token = on_token
-        self._on_tool_call = on_tool_call
-        self._on_error = on_error
-    
+        if on_token is not None:
+            self._on_token = on_token
+        if on_tool_call is not None:
+            self._on_tool_call = on_tool_call
+        if on_error is not None:
+            self._on_error = on_error
+        if on_call is not None:
+            self._on_call = on_call
+
     def _classify_error(self, error: Exception) -> LLMException:
         """根据异常特征分类错误类型"""
         error_str = str(error).lower()
@@ -265,6 +287,75 @@ class LLMEngine:
     def clear_context(self) -> None:
         self._context.clear()
 
+    def _checkpoint(self) -> None:
+        if self._run_context is not None:
+            self._run_context.check()
+
+    def _estimate_tokens(self, messages: list[Message], content: str) -> tuple[int, int]:
+        input_tokens = sum(self.get_token_count(m.content or "") for m in messages)
+        return max(input_tokens, 1), max(self.get_token_count(content), 1)
+
+    def _report_call(
+        self,
+        messages: list[Message],
+        started: float,
+        streamed: bool,
+        response: Optional[LLMResponse] = None,
+        error: Optional[LLMException] = None,
+    ) -> None:
+        """把一次模型调用记入账本并通知 on_call。没有运行上下文和回调时什么也不做。"""
+        if self._run_context is None and self._on_call is None:
+            return
+        duration = time.monotonic() - started
+        model = self.config.model or (response.model if response else "")
+        input_tokens = output_tokens = 0
+        estimated = False
+        cost: Optional[float] = None
+        if response is not None:
+            usage = response.usage or {}
+            input_tokens = int(usage.get("prompt_tokens") or 0)
+            output_tokens = int(usage.get("completion_tokens") or 0)
+            if not usage:
+                input_tokens, output_tokens = self._estimate_tokens(messages, response.content)
+                estimated = True
+            if self._run_context is not None:
+                cost = self._run_context.cost_for(model, input_tokens, output_tokens)
+                self._run_context.ledger.record(
+                    self._node_id, input_tokens, output_tokens, cost, duration
+                )
+        if self._on_call is None:
+            return
+        self._on_call(
+            {
+                "node_id": self._node_id,
+                "model": model,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "cost": cost,
+                "duration": duration,
+                "success": response is not None,
+                "error_type": error.error_type.value if error else None,
+                "error": str(error) if error else None,
+                "streamed": streamed,
+                "usage_estimated": estimated,
+                "messages": [
+                    {
+                        "role": m.role.value,
+                        "content": m.content,
+                        "name": m.name,
+                        "tool_call_id": m.tool_call_id,
+                        "tool_calls": m.tool_calls,
+                    }
+                    for m in messages
+                ],
+                "response": {
+                    "content": response.content if response else None,
+                    "tool_calls": response.tool_calls if response else None,
+                    "finish_reason": response.finish_reason if response else None,
+                },
+            }
+        )
+
     async def chat(
         self,
         user_input: str,
@@ -301,6 +392,8 @@ class LLMEngine:
         if not provider:
             raise RuntimeError("LLM provider not set")
 
+        self._checkpoint()
+
         if not self._circuit_breaker.can_execute():
             raise LLMException(
                 "Circuit breaker is open, requests are blocked",
@@ -308,6 +401,7 @@ class LLMEngine:
                 retryable=False
             )
 
+        started = time.monotonic()
         last_exception: Optional[Exception] = None
         for attempt in range(self.config.max_retries + 1):
             try:
@@ -315,6 +409,7 @@ class LLMEngine:
                 self._circuit_breaker.record_success()
 
                 self.add_assistant_message(response.content, response.tool_calls)
+                self._report_call(messages, started, streamed=False, response=response)
 
                 if response.tool_calls and self._on_tool_call:
                     for tool_call in response.tool_calls:
@@ -330,6 +425,7 @@ class LLMEngine:
 
                 if not llm_error.retryable or attempt >= self.config.max_retries:
                     self._circuit_breaker.record_failure()
+                    self._report_call(messages, started, streamed=False, error=llm_error)
                     raise llm_error from e
 
                 wait_time = self.config.retry_delay * (2 ** attempt)
@@ -351,34 +447,40 @@ class LLMEngine:
         provider = provider or self._provider
         if not provider:
             raise RuntimeError("LLM provider not set")
-        
+
+        self._checkpoint()
+
         if not self._circuit_breaker.can_execute():
             raise LLMException(
                 "Circuit breaker is open, requests are blocked",
                 LLMErrorType.RATE_LIMIT,
                 retryable=False
             )
-        
+
+        started = time.monotonic()
         content_chunks: list[str] = []
         last_exception: Optional[Exception] = None
-        
+
         for attempt in range(self.config.max_retries + 1):
             try:
+                _STREAM_USAGE.set(None)
                 async for chunk in provider.stream(messages, self.config, tools):
                     content_chunks.append(chunk)
                     if self._on_token:
                         self._on_token(chunk)
-                
+
                 self._circuit_breaker.record_success()
                 full_content = "".join(content_chunks)
                 self.add_assistant_message(full_content)
 
-                return LLMResponse(
+                response = LLMResponse(
                     content=full_content,
                     model=self.config.model,
-                    usage={},
+                    usage=_STREAM_USAGE.get() or {},
                     finish_reason="stop",
                 )
+                self._report_call(messages, started, streamed=True, response=response)
+                return response
             except Exception as e:
                 last_exception = e
                 llm_error = self._classify_error(e)
@@ -388,8 +490,9 @@ class LLMEngine:
                 
                 if not llm_error.retryable or attempt >= self.config.max_retries:
                     self._circuit_breaker.record_failure()
+                    self._report_call(messages, started, streamed=True, error=llm_error)
                     raise llm_error from e
-                
+
                 wait_time = self.config.retry_delay * (2 ** attempt)
                 logger.warning(
                     f"Stream error ({llm_error.error_type.value}), "
@@ -583,6 +686,7 @@ class OpenAICompatibleProvider(LLMProvider):
             "max_tokens": config.max_tokens,
             "top_p": config.top_p,
             "stream": True,
+            "stream_options": {"include_usage": True},
         }
 
         if tools:
@@ -591,9 +695,26 @@ class OpenAICompatibleProvider(LLMProvider):
         last_exception = None
         for attempt in range(config.max_retries + 1):
             try:
-                stream = await self._client.chat.completions.create(**kwargs)
+                try:
+                    stream = await self._client.chat.completions.create(**kwargs)
+                except Exception as e:
+                    # 部分兼容接口不认 stream_options：去掉后重试一次，用量改由引擎估算
+                    if "stream_options" in kwargs and "stream_options" in str(e):
+                        kwargs.pop("stream_options")
+                        stream = await self._client.chat.completions.create(**kwargs)
+                    else:
+                        raise
 
                 async for chunk in stream:
+                    usage = getattr(chunk, "usage", None)
+                    if usage:
+                        _STREAM_USAGE.set(
+                            {
+                                "prompt_tokens": usage.prompt_tokens,
+                                "completion_tokens": usage.completion_tokens,
+                                "total_tokens": usage.total_tokens,
+                            }
+                        )
                     if chunk.choices and len(chunk.choices) > 0:
                         delta = chunk.choices[0].delta
                         if delta.content:

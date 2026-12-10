@@ -74,7 +74,7 @@
 
 ## 4. 运行生命周期与资源账本（run-lifecycle、resource-budget）
 
-- [ ] 4.1 模型调用的检查点、计量与回调
+- [x] 4.1 模型调用的检查点、计量与回调
   - Files: `src/fractalclaw/llm/engine.py`、`tests/test_llm_engine.py`
   - Steps: 先写测试：设置运行上下文后，每次调用前执行取消和预算检查，已取消或已超限时不调用提供方并抛出对应异常；每次调用结束后把 token、成本、耗时记入账本并调用 `on_call` 回调，回调收到节点标识、模型标识、用量、成本、耗时、是否成功、错误类别、是否流式、用量是否估算、完整输入消息和回复；重试后仍失败也触发回调；流式调用在提供方给出用量时用它，否则按文本长度估算并标明。再实现：`LLMEngine.set_run_context`、`set_callbacks` 新增 `on_call`；`OpenAICompatibleProvider.stream` 请求中带上包含用量的选项，把最后一块的用量存在提供方实例上供引擎读取；提供方拒绝该选项时去掉它重试一次。没有运行上下文时引擎行为与现在一致。
   - Verify: `pytest tests/test_llm_engine.py -q`
