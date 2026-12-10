@@ -152,7 +152,7 @@
 
 ## 7. M0 收尾
 
-- [ ] 7.1 M0 的回归与基线对照
+- [x] 7.1 M0 的回归与基线对照
   - Files: `.viberigor/changes/small-model-delegation-harness/verification.md`
   - Steps: 运行全量测试、ruff、mypy，与基线对照；把提案验收条件第 1 到 12、15 条逐条对应到测试名并记入验证记录。
   - Verify: `pytest tests/ -q` 全部通过且原有 147 个测试都在；`ruff check .` 失败数不高于 1105；`mypy src/fractalclaw` 失败数不高于 379

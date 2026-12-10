@@ -35,6 +35,7 @@
 | 5.6 | `pytest tests/test_fallback_events.py tests/test_config_generator.py tests/test_factory.py -q`；`pytest tests/ -q` | 27 passed；289 passed | 实现前 7 个全部失败。六个兜底点代码：plan_parse_failed、config_generation_fallback（未设提供方和模型分析失败两处）、tool_args_invalid_json、output_fallback、unknown_tool_skipped、trace_write_failed。公共函数 `monitor.events.emit_fallback`。追踪写入失败的那一处：失败时计数并记下丢失的事件数，下一次写入成功时在同一批之前补写一条 fallback 事件。各处兜底行为本身未改 |
 | 5.7 | `pytest tests/test_trace_cli.py -q`；`pytest tests/ -q`；手动：用脚本化模型跑根节点 1 次、子节点 3 次调用，生成事件文件后执行 `python -m fractalclaw.monitor.trace_cli summary demo --workspace-root <目录>` | 5 passed；294 passed；手动输出可读：Root 1 次、Child 3 次、合计 4 次，token 与成本合计等于两行之和 | 实现前因模块不存在而收集报错。参数是 `.jsonl` 路径或现存文件时直接读，否则当作 task_id 在 `<workspace_root>/.monitor/` 下找。成本部分未知时注明次数，全部未知时显示“未知”。在 Git Bash 中输出中文需 `PYTHONIOENCODING=utf-8`（控制台编码问题，PowerShell 下正常未核实）；表头含中文时列对齐略有偏差 |
 | 6.1 | 文档检查：文件存在，六篇各有出处链接和“与本设计的关系” | 通过 | 六篇的 arXiv 摘要页和 HTML 全文都已打开，但多数只逐字读到正文前段，后段来自自动摘要，文件开头逐篇写明覆盖范围。最重要的待核实项：2512.08296 图 4 的异构团队结果（弱编排、强子 Agent 更好），与本设计的前提方向相反 |
+| 7.1 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw`；基线测试节点标识对照 | 294 passed；ruff 1046（≤1105）；mypy 375（≤379）；原有 147 个测试全部存在 | 验收条件 1 到 12、15 逐条对应测试，写在本文件“验收条件”表中；13 已产出待 CP0 确认，14 留给任务 10.1 |
 
 ## 规格一致性
 
@@ -62,6 +63,21 @@
 
 | 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
 |---|---|---|
+| 1 循环 | `test_agent_loop.py::TestMainLoop::test_three_tool_rounds_then_answer`、`test_task_text_sent_once`；`TestStepLoop::test_tool_rounds_within_a_step`；`TestWorkflowLoop::test_tool_rounds_within_a_workflow_step` | 通过 |
+| 2 调用错误 | `TestToolCallErrors` 全部（未知工具、参数不合法、JSON 不合法、工具异常）；`TestLoopLimits::test_three_rounds_of_call_errors_end_node`、`test_correct_call_resets_error_count` | 通过 |
+| 3 超时 | `test_tool_timeout.py::TestTimeout` 全部；`TestBuiltinTimeouts` 全部 | 通过 |
+| 4 空转 | `TestLoopLimits::test_repeated_identical_calls_are_idle`、`test_different_arguments_are_not_idle`、`test_limits_are_configurable` | 通过 |
+| 5 取消 | `test_run_lifecycle.py::TestCancelDuringRun::test_cancel_during_second_tool_call`、`TestBashCancellation::test_cancel_kills_running_command`、`TestToolCheckpoints::test_cancelled_run_does_not_execute_tool`、`TestScheduler::test_cancel_task_stops_agent_tree`、`test_llm_engine.py::TestCheckpoints::test_cancelled_run_does_not_call_provider` | 通过 |
+| 6 预算 | `TestBudget` 全部（token、时长、不设上限、并行子节点、共享账本）；`TestScheduler::test_budget_section_sets_limits`；`TestCheckpoints::test_exceeded_budget_does_not_call_provider` | 通过 |
+| 7 并行异常 | `TestParallelIsolation::test_one_task_raises[False]`、`[True]`、`test_stop_signal_still_propagates` | 通过 |
+| 8 用量与汇总 | `test_trace.py::TestLLMCallEvents` 全部、`TestSpans` 全部；`test_llm_engine.py::TestMetering`、`TestOpenAIStreamingUsage`；`test_trace_cli.py::TestSummary::test_nodes_and_totals` 及手动运行（见 5.7 行） | 通过 |
+| 9 快照与内容存储 | `TestSnapshotAndRunFinished::test_config_snapshot`；`TestContentStore::test_secret_not_stored_in_plaintext`、`test_disabled_store_writes_nothing` | 通过 |
+| 10 追踪不完整 | `TestTraceIncomplete` 全部 | 通过 |
+| 11 审计 | `test_access_audit.py::TestPathAudit` 全部、`TestSecretInheritanceAudit` 全部；`test_trace.py::TestAuditEvents::test_path_audit_emitted` | 通过 |
+| 12 六处兜底 | `test_fallback_events.py` 的 7 个测试（配置生成兜底有两个触发点） | 通过 |
+| 13 论文对照 | `research/papers-diff.md`（人工验收，CP0 汇报） | 已产出，待 CP0 确认 |
+| 14 真实模型端到端 | 任务 10.1，需要用户选定模型并同意费用；另见范围外问题 I-001（当前环境下真实提供方无法构造） | 未进行 |
+| 15 回归 | `pytest tests/ -q` 294 passed；基线 147 个测试按节点标识逐一比对全部存在（`git archive 6265d0c tests` 后 `--collect-only` 对照）；`ruff check .` 1046 个（基线 1105）；`mypy src/fractalclaw` 375 个（基线 379） | 通过 |
 
 ## 未覆盖的范围
 
@@ -74,4 +90,4 @@
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
 
-本任务记下的范围外问题：无
+本任务记下的范围外问题：I-001（`OpenAICompatibleProvider` 在当前环境中构造失败），见 `.viberigor/issues.md`
