@@ -330,3 +330,36 @@ class TestTraceIncomplete:
         scheduler, task_id = _scheduler(tmp_path, agent)
         result = await scheduler.execute_task(task_id)
         assert result.metadata.get("trace_incomplete") in (None, False)
+
+
+class TestNodeFinished:
+    async def test_failed_node_records_termination_reason(self, collector):
+        run = RunContext(run_id="t1")
+        root, _ = make_root([text("unused")], name="Root")
+        child, _ = make_root([tool_call("no_such_tool", {}) for _ in range(30)], name="Child")
+        root.add_child(child)
+
+        result = await child.run(AgentContext(task="c", parent_id=root.id, depth=1, metadata={"run_context": run}))
+
+        assert not result.success
+        [finished] = _events(collector, EventType.NODE_FINISHED)
+        assert finished.agent_id == child.id
+        assert finished.parent_agent_id == root.id
+        assert finished.task_id == "t1"
+        assert finished.success is False
+        assert finished.metadata["termination_reason"] == "tool_error_limit"
+        assert "no_such_tool" in finished.metadata["error"]
+        assert finished.metadata["run_status"] == "failed"
+
+    async def test_stopped_node_records_stop(self, collector):
+        from fractalclaw.common.run_context import BudgetLimits
+
+        run = RunContext(run_id="t1", limits=BudgetLimits(max_tokens=10))
+        usage = {"prompt_tokens": 50, "completion_tokens": 5, "total_tokens": 55}
+        agent, _ = make_root([tool_call("fake", {"value": "1"}, usage=usage)] * 5, name="Root")
+
+        await agent.run(AgentContext(task="c", metadata={"run_context": run}))
+
+        [finished] = _events(collector, EventType.NODE_FINISHED)
+        assert finished.metadata["run_status"] == "budget_exceeded"
+        assert finished.metadata["termination_reason"] == "budget_exceeded"

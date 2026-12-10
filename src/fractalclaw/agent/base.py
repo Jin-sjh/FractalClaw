@@ -1945,9 +1945,32 @@ class BaseAgent(Agent):
                 await self._memory.end_session(f"Stopped: {str(stop)[:200]}")
             except Exception:
                 pass
-            return self._stopped_result(stop)
+            result = self._stopped_result(stop)
+            self._emit_node_finished(result)
+            return result
         result.metadata["run_status"] = RUN_STATUS_COMPLETED if result.success else RUN_STATUS_FAILED
+        self._emit_node_finished(result)
         return result
+
+    def _emit_node_finished(self, result: AgentResult) -> None:
+        """节点结束事件：成败、结束状态、终止原因和错误信息，供失败归因链使用。"""
+        run_status = result.metadata.get("run_status")
+        reason = result.metadata.get("termination_reason")
+        if reason is None and run_status in RUN_STOPPED_STATUSES:
+            reason = run_status
+        emit_agent_event(
+            EventType.NODE_FINISHED,
+            self,
+            task_id=self._trace_task_id(),
+            success=result.success,
+            message=f"Node finished: {run_status}",
+            metadata={
+                "run_status": run_status,
+                "termination_reason": reason,
+                "error": (result.error or "")[:1000] or None,
+                "iterations": result.iterations,
+            },
+        )
 
     async def _run_loop(self, context: AgentContext) -> AgentResult:
         """规划 -> 执行 -> 评估 -> 反思 -> 重规划（如需要）。"""

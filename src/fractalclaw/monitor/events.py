@@ -51,6 +51,7 @@ class EventType(Enum):
     RUN_FINISHED = "run_finished"
     FALLBACK = "fallback"
     AUDIT = "audit"
+    NODE_FINISHED = "node_finished"
 
 
 @dataclass

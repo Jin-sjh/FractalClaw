@@ -184,7 +184,7 @@
 
 ## 9. 追踪的分析视图（execution-trace，M1）
 
-- [ ] 9.1 失败归因链与运行对比
+- [x] 9.1 失败归因链与运行对比
   - Files: `src/fractalclaw/monitor/trace_cli.py`、`tests/test_trace_cli.py`
   - Steps: 先写测试，覆盖 `execution-trace` 规格"失败归因链"和"两次运行的对比"的场景（用构造好的事件文件）。再实现 `trace_cli chain <task_id>` 和 `trace_cli diff <task_id_a> <task_id_b>`。
   - Verify: `pytest tests/test_trace_cli.py -q`
