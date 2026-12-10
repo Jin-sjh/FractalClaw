@@ -43,7 +43,7 @@
   - Steps: 先写会失败的测试（提案验收条件第 1 条）：脚本化模型三轮工具调用后给出文本，断言执行三轮工具、模型调用四次、输出为第四次回复、对话中任务文本只出现一次；断言工具消息内容是 `ToolResult.output`。再实现：`_should_continue` 改为依据"本轮是否执行了工具调用"和迭代上限，不读对话末尾；首轮用 `chat`，后续用 `continue_chat`；`_act` 回灌 `result.output`，调用失败时回灌错误文本。节点结果的 `metadata["termination_reason"]` 写入终止原因；兜底拼接的输出在 `metadata["output_fallback"]` 标明。
   - Verify: `pytest tests/test_agent_loop.py -q`
   - Depends on: 2.1
-- [ ] 2.3 修复按步骤执行的循环和工作流路径
+- [x] 2.3 修复按步骤执行的循环和工作流路径
   - Files: `src/fractalclaw/agent/base.py`（`_execute_self` 的步骤循环、`_run_workflow`）、`tests/test_agent_loop.py`
   - Steps: 先写会失败的测试：`agent-loop` 规格"循环在模型要求工具调用时继续"中按步骤执行和工作流的两个场景，并断言每一步的步骤提示只发送一次。再实现：两处循环在步骤内的后续轮次改用 `continue_chat`。工作流路径中"上下文过长即清空"的现有行为不动。
   - Verify: `pytest tests/test_agent_loop.py -q`

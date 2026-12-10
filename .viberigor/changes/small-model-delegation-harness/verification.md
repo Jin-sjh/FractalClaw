@@ -16,6 +16,7 @@
 | 1.4 | `pytest tests/test_redact.py -q`；`pytest tests/ -q` | 6 passed；181 passed | 实现前测试因模块不存在收集失败 |
 | 2.1 | `pytest tests/test_llm_engine.py -q`；`pytest tests/ -q` | 5 passed；186 passed | 测试与实现一起写，实现前没有单独运行测试看到它失败；`chat` 改为追加用户消息后调用 `continue_chat`，行为不变 |
 | 2.2 | `pytest tests/test_agent_loop.py -q`；`pytest tests/ -q` | 6 passed；192 passed | 实现前 5 个失败：三轮工具调用只执行 1 轮（`assert 1 == 3`），复现循环缺陷 |
+| 2.3 | `pytest tests/test_agent_loop.py -q`；`pytest tests/ -q` | 9 passed；195 passed | 实现前 2 个失败：步骤提示每轮重发（用户消息 4 条、工作流 3 条）。工作流步骤的输出改取工具循环结束后的最后一次回复（此前取的是要求工具调用的那次回复，内容为空） |
 
 ## 规格一致性
 

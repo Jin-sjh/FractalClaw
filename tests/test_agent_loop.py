@@ -83,3 +83,52 @@ class TestMainLoop:
         result = await execute_self(agent)
         assert result.output == "plain"
         assert result.metadata.get("output_fallback") is False
+
+
+class TestStepLoop:
+    async def test_tool_rounds_within_a_step(self):
+        tool = make_fake_tool("fake", output="fake-output")
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": "1"}), tool_call("fake", {"value": "2"}),
+             text("step one done"), text("step two done")],
+            tools=[tool],
+        )
+
+        result = await execute_self(agent, steps=["first step", "second step"])
+
+        assert len(tool.calls) == 2
+        assert provider.call_count == 4
+        assert result.output == "step two done"
+
+    async def test_each_step_prompt_sent_once(self):
+        agent, _ = make_agent(
+            [tool_call("fake", {}), tool_call("fake", {}), text("one"), text("two")]
+        )
+        await execute_self(agent, steps=["first step", "second step"])
+        prompts = [m.content for m in user_messages(agent)]
+        assert len(prompts) == 2
+        assert "first step" in prompts[0]
+        assert "second step" in prompts[1]
+
+
+class TestWorkflowLoop:
+    async def test_tool_rounds_within_a_workflow_step(self):
+        from fractalclaw.agent.loader import WorkflowConfig, WorkflowStep
+
+        tool = make_fake_tool("fake", output="fake-output")
+        workflow = WorkflowConfig(
+            name="wf",
+            steps=[WorkflowStep(step=1, name="only", description="d", action="a")],
+        )
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": "1"}), tool_call("fake", {"value": "2"}), text("workflow done")],
+            tools=[tool],
+            workflow=workflow,
+        )
+
+        result = await agent._run_workflow(AgentContext(task=TASK), [])
+
+        assert len(tool.calls) == 2
+        assert provider.call_count == 3
+        assert len(user_messages(agent)) == 1
+        assert result.output == "workflow done"

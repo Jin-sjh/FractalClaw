@@ -2060,22 +2060,22 @@ class BaseAgent(Agent):
                 self._llm.clear_context()
 
             response = await self._llm.chat(step_prompt)
-            step_output = response.content
-            step_outputs.append(f"[Step {workflow_step.step}: {workflow_step.name}] {step_output}")
-
-            accumulated_context = f"{accumulated_context}\n{step_output}"
-
             self._iteration += 1
 
             if response.tool_calls:
                 tool_history.extend(await self._act(response.tool_calls))
                 while await self._should_continue() and self._iteration < self.config.max_iterations:
                     self._iteration += 1
-                    response = await self._llm.chat(step_prompt)
+                    response = await self._llm.continue_chat()
                     if response.tool_calls:
                         tool_history.extend(await self._act(response.tool_calls))
                     else:
                         break
+
+            step_output = response.content
+            step_outputs.append(f"[Step {workflow_step.step}: {workflow_step.name}] {step_output}")
+
+            accumulated_context = f"{accumulated_context}\n{step_output}"
 
         final_output = step_outputs[-1].split("] ", 1)[-1] if step_outputs else ""
 
@@ -2146,7 +2146,7 @@ Execute this step using the available tools. Focus ONLY on this step.
                         tool_history.extend(await self._act(response.tool_calls))
                         if not await self._should_continue():
                             break
-                        response = await self._llm.chat(step_prompt, tools=tools if tools else None)
+                        response = await self._llm.continue_chat(tools=tools if tools else None)
                     else:
                         break
             
