@@ -44,6 +44,11 @@ class GlobalSettings:
         "default_timeout": 30.0,
         "enable_approval": False
     })
+    budget: dict[str, Any] = field(default_factory=lambda: {
+        "max_tokens": None,
+        "max_cost": None,
+        "max_seconds": None,
+    })
 
 
 @dataclass
@@ -145,6 +150,7 @@ class ConfigLoader:
             'memory': default_settings.memory,
             'planning': default_settings.planning,
             'tools': default_settings.tools,
+            'budget': default_settings.budget,
         }
         
         settings_path = self.config_dir / "settings.yaml"
@@ -161,7 +167,8 @@ class ConfigLoader:
             behavior=merged.get('behavior', {}),
             memory=merged.get('memory', {}),
             planning=merged.get('planning', {}),
-            tools=merged.get('tools', {})
+            tools=merged.get('tools', {}),
+            budget=merged.get('budget', {}),
         )
         
         return self.settings

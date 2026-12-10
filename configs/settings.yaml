@@ -13,6 +13,12 @@ behavior:
   max_tool_error_rounds: 3
   idle_repeat_rounds: 3
 
+# 一次运行（整棵 Agent 树）的硬上限，留空表示不设
+budget:
+  max_tokens: null    # 输入加输出 token 合计
+  max_cost: null      # 按 models.yaml 的 pricing 计算；价格未知的调用不计入
+  max_seconds: null   # 运行的墙钟时长
+
 memory:
   max_working_entries: 10
   enable_persistence: true

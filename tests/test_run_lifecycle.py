@@ -320,3 +320,88 @@ class TestParallelIsolation:
             await _engine()._execute_parallel_batch(
                 _StubAgent(stop_for="t2"), plan, wave, AgentContext(task="t")
             )
+
+
+# ---- Scheduler 的预算设置、状态对应与取消（任务 4.6）
+
+from fractalclaw.common.types import TaskStatus as ProjectStatus
+from fractalclaw.scheduler.scheduler import Scheduler, SchedulerConfig
+
+
+class _StubFactory:
+    def __init__(self, agent):
+        self.agent = agent
+
+    def set_workspace_manager(self, manager):
+        pass
+
+    def create_from_config(self, config):
+        return self.agent
+
+
+def _scheduler(tmp_path, agent, **config_kwargs):
+    scheduler = Scheduler(SchedulerConfig(workspace_root=str(tmp_path), **config_kwargs))
+    scheduler.set_agent_factory(_StubFactory(agent))
+    project = scheduler.create_project("do something", name="demo")
+    return scheduler, project.id
+
+
+class TestScheduler:
+    async def test_completed_status(self, tmp_path):
+        agent, _ = make_root([text("answer")])
+        scheduler, task_id = _scheduler(tmp_path, agent)
+        result = await scheduler.execute_task(task_id)
+        assert result.metadata["run_status"] == "completed"
+        assert scheduler.get_task(task_id).status == ProjectStatus.COMPLETED
+
+    async def test_budget_section_sets_limits(self, tmp_path):
+        agent, provider = make_root(endless_tool_calls(usage=USAGE_400))
+        scheduler, task_id = _scheduler(tmp_path, agent, budget={"max_tokens": 1000})
+
+        result = await scheduler.execute_task(task_id)
+
+        assert provider.call_count == 3
+        assert result.metadata["run_status"] == "budget_exceeded"
+        task = scheduler.get_task(task_id)
+        assert task.status == ProjectStatus.FAILED
+        assert "超出预算" in task.error
+
+    async def test_run_id_and_prices(self, tmp_path):
+        models = tmp_path / "models.yaml"
+        models.write_text(
+            "models:\n  - id: m\n    name: m\n    pricing:\n      input_price_per_1k: 0.01\n      output_price_per_1k: 0.03\n",
+            encoding="utf-8",
+        )
+        agent, _ = make_root([text("answer", usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120})])
+        scheduler, task_id = _scheduler(tmp_path / "ws", agent, models_config_path=str(models))
+        captured = {}
+        original = agent._attach_run_context
+
+        def capture(context):
+            run = original(context)
+            captured["run"] = run
+            return run
+
+        agent._attach_run_context = capture
+        await scheduler.execute_task(task_id)
+
+        run = captured["run"]
+        assert run.run_id == task_id
+        assert run.ledger.totals().cost == pytest.approx(0.0016)
+
+    async def test_cancel_task_stops_agent_tree(self, tmp_path):
+        tool = make_fake_tool("fake", output="ok", duration=0.2)
+        agent, provider = make_root(endless_tool_calls(), tools=[tool])
+        scheduler, task_id = _scheduler(tmp_path, agent)
+
+        running = asyncio.create_task(scheduler.execute_task(task_id))
+        while len(tool.calls) < 1:
+            await asyncio.sleep(0.01)
+        assert scheduler.cancel_task(task_id)
+        result = await asyncio.wait_for(running, timeout=5)
+
+        assert result.metadata["run_status"] == "cancelled"
+        assert scheduler.get_task(task_id).status == ProjectStatus.CANCELLED
+        calls_at_end = provider.call_count
+        await asyncio.sleep(0.5)
+        assert provider.call_count == calls_at_end <= 2

@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
+from fractalclaw.common.run_context import BudgetLimits, RunContext
 from fractalclaw.common.types import TaskPriority, TaskStatus
 from fractalclaw.monitor import EventCollector, EventType, FractalEvent, set_event_collector
 
@@ -84,6 +85,10 @@ class SchedulerConfig:
     auto_cleanup_days: int = 30
     enable_logging: bool = True
     log_level: str = "INFO"
+    # settings.yaml 的 budget 段：max_tokens、max_cost、max_seconds，缺省或为空表示不设
+    budget: dict[str, Any] = field(default_factory=dict)
+    # 价格表来源；为空时用仓库的 configs/models.yaml
+    models_config_path: str = ""
 
 
 class Scheduler:
@@ -97,6 +102,7 @@ class Scheduler:
         self.config = config or SchedulerConfig()
         self._tasks: dict[str, TaskProject] = {}
         self._agents: dict[str, Agent] = {}
+        self._run_contexts: dict[str, RunContext] = {}
         self._agent_factory = agent_factory
 
         if not self.config.workspace_root:
@@ -106,6 +112,35 @@ class Scheduler:
         self._workspace_manager = AgentWorkspaceManager(Path(self.config.workspace_root))
         if self._agent_factory:
             self._agent_factory.set_workspace_manager(self._workspace_manager)
+
+    def _budget_limits(self) -> BudgetLimits:
+        budget = self.config.budget or {}
+        return BudgetLimits(
+            max_tokens=budget.get("max_tokens"),
+            max_cost=budget.get("max_cost"),
+            max_seconds=budget.get("max_seconds"),
+        )
+
+    def _load_prices(self) -> dict[str, tuple[float, float]]:
+        """从 models.yaml 读取每千 token 的价格，按模型的 id 和 name 都登记。读不到时为空（价格未知）。"""
+        path = Path(self.config.models_config_path) if self.config.models_config_path else (
+            Path(__file__).resolve().parents[3] / "configs" / "models.yaml"
+        )
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = yaml.safe_load(f) or {}
+        except (OSError, yaml.YAMLError):
+            return {}
+        prices: dict[str, tuple[float, float]] = {}
+        for model in data.get("models") or []:
+            pricing = model.get("pricing") or {}
+            if "input_price_per_1k" not in pricing or "output_price_per_1k" not in pricing:
+                continue
+            price = (float(pricing["input_price_per_1k"]), float(pricing["output_price_per_1k"]))
+            for key in (model.get("id"), model.get("name")):
+                if key:
+                    prices[str(key)] = price
+        return prices
 
     def set_agent_factory(self, agent_factory: "AgentFactory") -> None:
         self._agent_factory = agent_factory
@@ -473,19 +508,38 @@ class Scheduler:
             existing_config_path=existing_config_path,
         )
 
+        run_context = RunContext(
+            run_id=task_id,
+            limits=self._budget_limits(),
+            prices=self._load_prices(),
+        )
+        self._run_contexts[task_id] = run_context
+
         context = AgentContext(
             task=task.instruction,
+            task_id=task_id,
             metadata={
                 "task_id": task_id,
                 "workspace_path": task.workspace_path,
                 **task.metadata,
+                "run_context": run_context,
             },
         )
 
         try:
             result = await agent.run(context)
+            run_status = result.metadata.get("run_status")
 
-            if result.success:
+            if run_status == "cancelled":
+                self.update_task_status(
+                    task_id,
+                    TaskStatus.CANCELLED,
+                    error=result.error or "Cancelled",
+                )
+                self._workspace_manager.update_work_document_result(
+                    workspace_path, result.error or "Cancelled", False
+                )
+            elif result.success and run_status != "budget_exceeded":
                 self.update_task_status(
                     task_id,
                     TaskStatus.COMPLETED,
@@ -541,6 +595,7 @@ class Scheduler:
         finally:
             if task_id in self._agents:
                 del self._agents[task_id]
+            self._run_contexts.pop(task_id, None)
             event_collector.stop()
 
     def _save_execution_result(self, task: TaskProject, result: AgentResult) -> None:
@@ -599,6 +654,10 @@ class Scheduler:
             return False
 
         if task.status == TaskStatus.RUNNING:
+            run_context = self._run_contexts.get(task_id)
+            if run_context is not None:
+                # 取消令牌让整棵 Agent 树在下一个检查点停止，并终止正在运行的命令
+                run_context.cancel_token.cancel("cancel_task")
             if task_id in self._agents:
                 agent = self._agents[task_id]
                 if hasattr(agent, "stop"):

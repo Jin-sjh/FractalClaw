@@ -99,7 +99,7 @@
   - Steps: 先写会失败的测试，覆盖 `run-lifecycle` 规格"并行批次中的异常隔离"的两个场景（让 `_execute_subtask` 对其中一个任务抛出异常）。再实现：`_execute_task` 捕获异常并返回带 `task_id` 和异常信息的失败结果，计划中该任务记为失败；`RunCancelled`、`BudgetExceeded` 照常向上抛出。
   - Verify: `pytest tests/test_run_lifecycle.py tests/test_recursive_execution.py -q`
   - Depends on: 4.4
-- [ ] 4.6 `Scheduler` 的预算设置、状态对应与取消
+- [x] 4.6 `Scheduler` 的预算设置、状态对应与取消
   - Files: `src/fractalclaw/scheduler/scheduler.py`、`configs/settings.yaml`、`src/fractalclaw/agent/loader.py`（读取 `budget` 段的默认值）、`tests/test_run_lifecycle.py`
   - Steps: 先写测试：`execute_task` 按 `budget` 段建立带上限的运行上下文；结果为超出预算时任务状态为 `failed`、错误信息含"超出预算"；运行中调用 `cancel_task` 后 Agent 树停止、任务状态为 `cancelled`（脚本化模型加一个持续执行的假工具）。再实现：`execute_task` 创建运行上下文（运行标识用 `task_id`，价格表从 `configs/models.yaml` 的 `pricing` 读取，读不到的模型价格为未知）并放入根节点的 `AgentContext`；保存运行上下文以便 `cancel_task` 调用其取消令牌；按 `run_status` 设置任务状态。
   - Verify: `pytest tests/test_run_lifecycle.py -q`
