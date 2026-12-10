@@ -84,7 +84,7 @@
   - Steps: 先写测试：已取消或已超限时 `ToolManager.execute` 不执行工具并抛出对应异常；`bash` 运行一个持续 30 秒的命令（用 `python -c "import time; time.sleep(30)"`，跨平台）时发出取消，子进程在 2 秒内被终止。再实现：`ToolManager.set_run_context`；工具上下文的 `abort_handler` 接到取消令牌；`bash` 等待子进程时同时等待取消信号，取消时终止进程并以取消结果返回。
   - Verify: `pytest tests/test_run_lifecycle.py -q`
   - Depends on: 1.2、3.1
-- [ ] 4.3 命令子进程继承密钥的审计
+- [x] 4.3 命令子进程继承密钥的审计
   - Files: `src/fractalclaw/tools/builtin/bash.py`、`tests/test_access_audit.py`
   - Steps: 先写测试，覆盖 `access-control` 规格"子进程继承密钥的审计事件"的两个场景，并断言审计信息中不含变量的值、子进程仍能读到该变量。再实现：`bash` 在启动子进程前用 `common.redact` 的名称判定检查环境，经运行上下文的"只记一次"登记后调用审计回调。没有运行上下文时每个 `ToolManager` 只记一次。
   - Verify: `pytest tests/test_access_audit.py -q`

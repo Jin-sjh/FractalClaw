@@ -102,3 +102,56 @@ class TestPathAudit:
         manager.set_audit_callback(audits.append)
         await manager.execute("read", {"file_path": str(outside / "o.txt")})
         assert audits == []
+
+
+class TestSecretInheritanceAudit:
+    def _bash_manager(self, tmp_path, audits, run=None):
+        from fractalclaw.tools.builtin.bash import BashTool
+
+        manager = ToolManager(ToolConfig(), workspace_path=str(tmp_path))
+        manager.register_tool(BashTool())
+        manager.set_audit_callback(audits.append)
+        if run is not None:
+            manager.set_run_context(run, "n")
+        return manager
+
+    async def test_secret_env_audited_once_without_value(self, tmp_path, monkeypatch):
+        import sys
+
+        from fractalclaw.common.run_context import RunContext
+
+        secret = "sk-test-value-1234567890"
+        monkeypatch.setenv("OPENAI_API_KEY", secret)
+        audits = []
+        manager = self._bash_manager(tmp_path, audits, RunContext(run_id="r"))
+        command = f'"{sys.executable}" -c "import os; print(os.environ[\'OPENAI_API_KEY\'])"'
+
+        first = await manager.execute("bash", {"command": command})
+        await manager.execute("bash", {"command": command})
+
+        assert secret in first.result.output
+        secret_audits = [a for a in audits if a["kind"] == "secret_env_inherited"]
+        assert len(secret_audits) == 1
+        assert "OPENAI_API_KEY" in secret_audits[0]["names"]
+        assert secret not in repr(secret_audits[0])
+
+    async def test_without_run_context_once_per_manager(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("OPENAI_API_KEY", "sk-test-value-1234567890")
+        audits = []
+        manager = self._bash_manager(tmp_path, audits)
+        await manager.execute("bash", {"command": "echo hi"})
+        await manager.execute("bash", {"command": "echo hi"})
+        assert len([a for a in audits if a["kind"] == "secret_env_inherited"]) == 1
+
+    async def test_no_secret_env_no_audit(self, tmp_path, monkeypatch):
+        import os
+
+        from fractalclaw.common.redact import is_secret_name
+
+        for name in list(os.environ):
+            if is_secret_name(name):
+                monkeypatch.delenv(name)
+        audits = []
+        manager = self._bash_manager(tmp_path, audits)
+        await manager.execute("bash", {"command": "echo hi"})
+        assert [a for a in audits if a["kind"] == "secret_env_inherited"] == []

@@ -101,6 +101,7 @@ class BashTool(BaseTool):
         env = os.environ.copy()
         if params.env:
             env.update(params.env)
+        _audit_secret_env(ctx, env, self.name)
 
         try:
             process = await asyncio.create_subprocess_shell(
@@ -156,6 +157,22 @@ class BashTool(BaseTool):
                 title="bash",
                 error_message=f"Failed to execute command: {e}",
             )
+
+
+def _audit_secret_env(ctx: ToolContext, env: Dict[str, str], tool: str) -> None:
+    """子进程环境中有名称像密钥的变量时上报一次审计，只列名称、不含值；环境本身不改。"""
+    from fractalclaw.common.redact import is_secret_name
+
+    names = sorted(name for name in env if is_secret_name(name))
+    if names:
+        ctx.audit(
+            {
+                "kind": "secret_env_inherited",
+                "tool": tool,
+                "names": names,
+                "once_key": "secret_env_inherited",
+            }
+        )
 
 
 def _new_process_group_kwargs() -> dict:

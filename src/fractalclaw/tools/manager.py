@@ -99,6 +99,7 @@ class ToolManager:
         self._call_history: list[ToolCall] = []
         self._call_counter = 0
         self._audit_callback: Optional[Callable[[dict[str, Any]], None]] = None
+        self._audit_seen: set[str] = set()
         self._run_context: Optional[RunContext] = None
         self._node_id: str = ""
 
@@ -110,6 +111,22 @@ class ToolManager:
     def set_audit_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
         """设置审计回调：工具上报的越界访问等审计信息经它交给调用方。"""
         self._audit_callback = callback
+
+    def _emit_audit(self, info: dict[str, Any]) -> None:
+        """转交审计信息。带 once_key 的信息同一次运行只转交一次；没有运行上下文时按本管理器去重。"""
+        info = dict(info)
+        once_key = info.pop("once_key", None)
+        if once_key is not None:
+            if self._run_context is not None:
+                if not self._run_context.first_time(once_key):
+                    return
+            elif once_key in self._audit_seen:
+                return
+            else:
+                self._audit_seen.add(once_key)
+        if self._audit_callback is not None:
+            info.setdefault("node_id", self._node_id)
+            self._audit_callback(info)
 
     def register_tool(self, tool: BaseTool) -> None:
         """Register a tool with the manager.
@@ -183,7 +200,7 @@ class ToolManager:
         if self._run_context is not None:
             builder = builder.abort_handler(self._run_context.cancel_token.is_cancelled)
         context = builder.build()
-        context.set_audit_callback(self._audit_callback)
+        context.set_audit_callback(self._emit_audit if self._audit_callback else None)
         return context
 
     async def execute(
