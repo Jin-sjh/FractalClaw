@@ -193,11 +193,13 @@
 ## 10. 集成检查（需要真实模型）
 
 - [ ] 10.1 真实模型的端到端运行（CP0）
+  - Status: 暂缓（2026-12-10，用户决定）：尚未准备真实模型的 API Key。阻塞它的 I-001 已修复（acae21f）。有 Key 后补做，提案验收条件第 14 条在此之前不能判定通过
   - Files: `.viberigor/changes/small-model-delegation-harness/verification.md`
   - Steps: 在修复前的提交和当前提交上，用同一个真实模型、同一条任务各跑一次 `fractal task`；用 `trace_cli summary` 和 `trace_cli diff` 记录模型调用次数、token、成本的变化；确认追踪完整、内容存储中没有密钥明文、配置快照存在。模型和本次费用由用户在开始前确定。
   - Verify: 两次运行都正常结束；验证记录中有两次的汇总和差值（提案验收条件第 14 条）
   - Depends on: 7.1
 - [ ] 10.2 三组基线（CP1）
+  - Status: 依赖 10.1 和真实模型，随 10.1 一起暂缓
   - Files: `.viberigor/changes/small-model-delegation-harness/verification.md`
   - Steps: 用户确定实验所用的强模型、小模型和费用上限后，补充 `configs/models.yaml` 的条目，运行 `python -m experiments.baseline --tasks experiments/tasks/baseline.yaml`；把指标表和结果文件路径记入验证记录，在 CP1 汇报。
   - Verify: 输出 A、B、L 三组的指标表，结果文件存在（提案验收条件第 17 条）
