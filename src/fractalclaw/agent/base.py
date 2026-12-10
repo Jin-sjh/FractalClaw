@@ -15,7 +15,8 @@ from fractalclaw.memory import MemoryConfig, MemoryManager, MemoryType
 from fractalclaw.monitor import EventType, emit_agent_event, emit_event
 from fractalclaw.plan import Plan, PlanConfig, PlanManager, Task, TaskPriority, TaskStatus
 from fractalclaw.common.types import TaskStructure
-from fractalclaw.tools import ToolCall, ToolConfig, ToolManager
+from fractalclaw.tools import ToolCall, ToolConfig, ToolManager, ToolStatus
+from fractalclaw.tools.base import ToolNotFoundError
 from .execution import DelegationGovernance, PlanExecutionEngine
 from .loader import WorkflowConfig, WorkflowStep
 from .tree import AgentTree
@@ -1283,10 +1284,19 @@ Respond with ONLY this JSON (no markdown fences):
             call_id = tc.get("id", "")
 
             if isinstance(args, str):
+                raw_args = args
                 try:
-                    args = json.loads(args)
+                    args = json.loads(args) if args.strip() else {}
                 except json.JSONDecodeError:
-                    args = {}
+                    call = self._call_error_record(
+                        call_id,
+                        name,
+                        CALL_ERROR_INVALID_JSON,
+                        f"Error: 工具 {name} 的参数不是合法的 JSON，未执行。原始参数开头：{raw_args[:200]}",
+                    )
+                    results.append(call)
+                    self._llm.add_tool_result(call_id, name, call.error or "")
+                    continue
 
             emit_agent_event(
                 EventType.TOOL_CALLED,
@@ -1296,7 +1306,23 @@ Respond with ONLY this JSON (no markdown fences):
                 metadata={"tool_args": args, "call_id": call_id},
             )
 
-            result = await self._tools.execute(name, args)
+            try:
+                result = await self._tools.execute(name, args)
+            except ToolNotFoundError:
+                available = [t.name for t in self._tools.list_tools() if t.is_available()]
+                call = self._call_error_record(
+                    call_id,
+                    name,
+                    CALL_ERROR_UNKNOWN_TOOL,
+                    f"Error: 工具 {name} 不存在。可用的工具：{', '.join(available) or '无'}",
+                    args,
+                )
+                results.append(call)
+                self._llm.add_tool_result(call_id, name, call.error or "")
+                continue
+            if result.metadata.get("error_kind") == "invalid_arguments":
+                result.metadata["call_error"] = CALL_ERROR_INVALID_ARGUMENTS
+                result.error = f"参数不符合工具 {name} 的参数模式：{result.error}"
             results.append(result)
             self._llm.add_tool_result(call_id, name, self._tool_feedback(result))
 
@@ -1325,6 +1351,24 @@ Respond with ONLY this JSON (no markdown fences):
             )
 
         return results
+
+    @staticmethod
+    def _call_error_record(
+        call_id: str,
+        name: str,
+        kind: str,
+        message: str,
+        arguments: Optional[dict[str, Any]] = None,
+    ) -> ToolCall:
+        """模型调用错误（未执行工具）的记录。带 call_error 标记，不计入节点成败。"""
+        return ToolCall(
+            id=call_id,
+            name=name,
+            arguments=arguments or {},
+            status=ToolStatus.FAILED,
+            error=message,
+            metadata={"call_error": kind},
+        )
 
     @staticmethod
     def _tool_feedback(call: ToolCall) -> str:
@@ -1640,6 +1684,11 @@ TERMINATION_TOOL_ERROR_LIMIT = "tool_error_limit"
 TERMINATION_IDLE = "idle"
 TERMINATION_CANCELLED = "cancelled"
 TERMINATION_BUDGET_EXCEEDED = "budget_exceeded"
+
+# 模型调用错误的类别（写入 ToolCall.metadata["call_error"]），不计入节点成败
+CALL_ERROR_UNKNOWN_TOOL = "unknown_tool"
+CALL_ERROR_INVALID_JSON = "invalid_json"
+CALL_ERROR_INVALID_ARGUMENTS = "invalid_arguments"
 
 
 # 框架内部文件过滤常量
@@ -2186,6 +2235,7 @@ Execute this step using the available tools. Focus ONLY on this step.
         has_failed_tools = any(
             tc.result and hasattr(tc.result, "metadata") and tc.result.metadata.get("error")
             for tc in tool_history
+            if not tc.metadata.get("call_error")
         )
 
         return AgentResult(

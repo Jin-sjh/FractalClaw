@@ -10,6 +10,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Optional
 
+from pydantic import ValidationError as PydanticValidationError
+
 from fractalclaw.tools.base import (
     BaseTool,
     ToolExecutionError,
@@ -241,6 +243,8 @@ class ToolManager:
         except Exception as e:
             call.status = ToolStatus.FAILED
             call.error = str(e)
+            if isinstance(e, PydanticValidationError):
+                call.metadata["error_kind"] = "invalid_arguments"
 
             if isinstance(e, ToolValidationError):
                 raise

@@ -48,7 +48,7 @@
   - Steps: 先写会失败的测试：`agent-loop` 规格"循环在模型要求工具调用时继续"中按步骤执行和工作流的两个场景，并断言每一步的步骤提示只发送一次。再实现：两处循环在步骤内的后续轮次改用 `continue_chat`。工作流路径中"上下文过长即清空"的现有行为不动。
   - Verify: `pytest tests/test_agent_loop.py -q`
   - Depends on: 2.2
-- [ ] 2.4 工具调用错误作为结果返回
+- [x] 2.4 工具调用错误作为结果返回
   - Files: `src/fractalclaw/agent/base.py`（`_act`、成功判定）、`tests/test_agent_loop.py`
   - Steps: 先写测试，覆盖 `agent-loop` 规格"工具调用错误作为结果返回给模型"的四个场景和"已纠正的调用错误不判节点失败"的两个场景。再实现：在 `_act` 中捕获 `ToolNotFoundError`，回灌"工具不存在"和可用工具名；参数 JSON 解析失败时不执行工具，回灌原因和原始字符串的前 200 个字符；参数校验失败（`ToolManager` 返回失败记录）时回灌出错字段；工具异常回灌异常文本。这三类调用错误在调用记录上做标记，`_execute_self` 的成功判定跳过带标记的记录。`ToolManager.execute` 的接口和抛出行为不变。
   - Verify: `pytest tests/test_agent_loop.py -q`；`pytest tests/test_tools_read_characterization.py -q`

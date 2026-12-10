@@ -4,7 +4,9 @@ from fractalclaw.agent.base import AgentConfig, AgentContext, AgentRole, BaseAge
 from fractalclaw.llm.engine import LLMConfig, LLMEngine, MessageRole
 from fractalclaw.memory.manager import MemoryManager
 from fractalclaw.memory.models import MemoryConfig
+from fractalclaw.tools.base import ToolParameters, ToolResult
 from fractalclaw.tools.manager import ToolManager
+from pydantic import Field
 
 from tests.fakes import ScriptedProvider, make_fake_tool, text, tool_call
 
@@ -132,3 +134,60 @@ class TestWorkflowLoop:
         assert provider.call_count == 3
         assert len(user_messages(agent)) == 1
         assert result.output == "workflow done"
+
+
+class RequiredParams(ToolParameters):
+    path: str = Field(description="必填路径")
+
+
+class TestToolCallErrors:
+    async def test_unknown_tool_is_reported_to_model(self):
+        agent, provider = make_agent([tool_call("no_such_tool", {}), text("recovered")])
+
+        result = await execute_self(agent)
+
+        feedback = [m for m in provider.calls[1] if m.role == MessageRole.TOOL][0].content
+        assert "no_such_tool" in feedback
+        assert "fake" in feedback
+        assert result.output == "recovered"
+
+    async def test_invalid_arguments_report_field(self):
+        tool = make_fake_tool("needs_path", parameters_model=RequiredParams)
+        agent, provider = make_agent([tool_call("needs_path", {}), text("recovered")], tools=[tool])
+
+        await execute_self(agent)
+
+        feedback = [m for m in provider.calls[1] if m.role == MessageRole.TOOL][0].content
+        assert "path" in feedback
+        assert tool.calls == []
+
+    async def test_unparseable_json_is_not_executed(self):
+        tool = make_fake_tool("fake")
+        agent, provider = make_agent([tool_call("fake", "{not json"), text("recovered")], tools=[tool])
+
+        await execute_self(agent)
+
+        feedback = [m for m in provider.calls[1] if m.role == MessageRole.TOOL][0].content
+        assert "JSON" in feedback
+        assert "{not json" in feedback
+        assert tool.calls == []
+
+    async def test_tool_exception_is_reported(self):
+        tool = make_fake_tool("boom", raises=RuntimeError("kaboom"))
+        agent, provider = make_agent([tool_call("boom", {}), text("recovered")], tools=[tool])
+
+        await execute_self(agent)
+
+        feedback = [m for m in provider.calls[1] if m.role == MessageRole.TOOL][0].content
+        assert "kaboom" in feedback
+
+    async def test_corrected_call_error_does_not_fail_node(self):
+        agent, _ = make_agent([tool_call("no_such_tool", {}), tool_call("fake", {}), text("done")])
+        result = await execute_self(agent)
+        assert result.success
+
+    async def test_tool_error_result_still_fails_node(self):
+        tool = make_fake_tool("bad", result=ToolResult.error("bad", "it broke"))
+        agent, _ = make_agent([tool_call("bad", {}), text("done")], tools=[tool])
+        result = await execute_self(agent)
+        assert not result.success
