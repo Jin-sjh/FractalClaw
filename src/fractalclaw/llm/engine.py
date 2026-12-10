@@ -11,8 +11,6 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, AsyncIterator, Callable, Optional
 
-import httpx
-
 from fractalclaw.common.run_context import RunContext
 
 logger = logging.getLogger(__name__)
@@ -543,7 +541,9 @@ class OpenAICompatibleProvider(LLMProvider):
         model: Optional[str] = None,
     ):
         try:
-            from openai import AsyncOpenAI
+            # 超时对象取自 openai 包本身：openai 1.x 中它就是 httpx.Timeout，3.x 改用 httpx2，
+            # 直接传 httpx.Timeout 在 3.x 下会在构造时抛出 TypeError
+            from openai import AsyncOpenAI, Timeout
         except ImportError:
             raise ImportError(
                 "openai package is required. Install it with: pip install openai"
@@ -552,7 +552,7 @@ class OpenAICompatibleProvider(LLMProvider):
         self._client = AsyncOpenAI(
             api_key=api_key,
             base_url=base_url,
-            timeout=httpx.Timeout(connect=30.0, read=600.0, write=600.0, pool=600.0),
+            timeout=Timeout(connect=30.0, read=600.0, write=600.0, pool=600.0),
         )
         self._default_model = model
 

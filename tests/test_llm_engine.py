@@ -211,3 +211,15 @@ class TestOpenAIStreamingUsage:
         response = await engine.chat("task")
         assert response.content == "hello"
         assert "stream_options" not in completions.kwargs_seen[-1]
+
+
+class TestOpenAIProviderConstruction:
+    """I-001：在安装的 openai 版本下能构造真实提供方（不发起请求）。"""
+
+    def test_provider_can_be_constructed(self):
+        from fractalclaw.llm.engine import OpenAICompatibleProvider
+
+        provider = OpenAICompatibleProvider(api_key="test", base_url="http://localhost:1", model="m")
+        timeout = provider._client.timeout
+        assert timeout.connect == 30.0
+        assert timeout.read == 600.0
