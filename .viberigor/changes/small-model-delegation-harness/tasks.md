@@ -18,7 +18,7 @@
   - Files: `tests/fakes.py`（新增）、`tests/test_fakes.py`（新增）
   - Steps: 实现 `ScriptedProvider`（实现 `LLMProvider` 的 `complete` 和 `stream`，按预设顺序返回 `LLMResponse`，记录每次调用收到的消息列表，脚本用完时抛出明确的错误）和 `FakeTool`（`BaseTool` 子类，可设定名称、执行时长、返回的 `ToolResult` 或要抛出的异常、声明的超时）；写一个冒烟测试：用 `ScriptedProvider` 构造 `LLMEngine` 调用一次 `chat`，用 `ToolManager` 执行一次 `FakeTool`。
   - Verify: `pytest tests/test_fakes.py -q`
-- [ ] 1.2 取消令牌、停止异常、资源账本与运行上下文
+- [x] 1.2 取消令牌、停止异常、资源账本与运行上下文
   - Files: `src/fractalclaw/common/run_context.py`（新增）、`src/fractalclaw/common/__init__.py`、`tests/test_run_context.py`（新增）
   - Steps: 先写测试：账本按节点累计调用次数、token、成本（成本未知时单独计数，不当作 0）并给出合计；未设上限时 `check()` 永不抛出；设了 token、成本、时长任一上限且已超过时 `check()` 抛出 `BudgetExceeded`，异常带超出项和当时用量；取消令牌 `cancel()` 后 `check()` 抛出 `RunCancelled`，同时 `is_cancelled()` 为真；"本运行只记一次"的审计项登记接口第二次返回假。再实现。
   - Verify: `pytest tests/test_run_context.py -q`；`python -c "import fractalclaw.common.run_context"` 不导入 `fractalclaw` 的其他子包（测试中检查 `sys.modules`）

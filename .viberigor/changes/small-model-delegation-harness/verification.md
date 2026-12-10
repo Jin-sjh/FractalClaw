@@ -11,6 +11,7 @@
 | 任务 | 运行的命令或检查 | 结果 | 备注 |
 |---|---|---|---|
 | 1.1 | `pytest tests/test_fakes.py -q`；`pytest tests/ -q` | 4 passed；151 passed | 测试替身自身的冒烟测试 |
+| 1.2 | `pytest tests/test_run_context.py -q`；`pytest tests/ -q` | 15 passed；166 passed | 实现前测试因模块不存在收集失败；依赖检查改为静态分析 import，因包根 `fractalclaw/__init__.py` 会导入全部子包 |
 
 ## 规格一致性
 
