@@ -136,7 +136,7 @@
   - Steps: 先写测试，每处一个，覆盖 `execution-trace` 规格"兜底事件"的场景，断言兜底点代码和原因。追踪写入失败的那一处，因事件本身可能写不出，断言它计入失败次数并在恢复写入后补发。再实现：各处在现有兜底逻辑旁发出 `fallback` 事件，兜底行为本身不变。
   - Verify: `pytest tests/test_fallback_events.py tests/test_config_generator.py tests/test_factory.py -q`
   - Depends on: 5.1、5.5
-- [ ] 5.7 用量汇总命令
+- [x] 5.7 用量汇总命令
   - Files: `src/fractalclaw/monitor/trace_cli.py`（新增）、`tests/test_trace_cli.py`（新增）
   - Steps: 先写测试，覆盖 `execution-trace` 规格"用量汇总命令"的两个场景（用构造好的事件文件）。再实现：`python -m fractalclaw.monitor.trace_cli summary <task_id 或事件文件路径>`，按节点和合计输出调用次数、token、成本、耗时。不增加 `fractal` 子命令。
   - Verify: `pytest tests/test_trace_cli.py -q`；对任务 5.2 测试产生的事件文件手动运行一次命令，输出可读
