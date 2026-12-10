@@ -360,3 +360,82 @@ class TestBaselineCommand:
     def test_results_dir_is_ignored(self):
         ignore = (Path(__file__).parent.parent / ".gitignore").read_text(encoding="utf-8")
         assert "experiments/results/" in ignore
+
+
+# ---- 基线任务集（任务 8.4）
+
+BASELINE = Path(__file__).parent.parent / "experiments" / "tasks" / "baseline.yaml"
+
+# 每个任务一份手工准备的正确产物，用来确认验收条件本身没有写错
+REFERENCE_OUTPUTS = {
+    "calc-package": {
+        "calc/__init__.py": "",
+        "calc/ops.py": "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n\ndef mul(a, b):\n    return a * b\n\ndef div(a, b):\n    if b == 0:\n        raise ValueError('zero')\n    return a / b\n",
+    },
+    "todo-storage": {
+        "todo/__init__.py": "",
+        "todo/storage.py": "import json, os\n\ndef list_items(path):\n    if not os.path.exists(path):\n        return []\n    with open(path, encoding='utf-8') as f:\n        return json.load(f)\n\ndef add_item(path, text):\n    items = list_items(path) + [text]\n    with open(path, 'w', encoding='utf-8') as f:\n        json.dump(items, f)\n",
+        "todo/cli.py": "import argparse\n",
+    },
+    "wordcount-with-tests": {
+        "wordcount.py": "def count_words(text):\n    out = {}\n    for ch in '.,!?':\n        text = text.replace(ch, ' ')\n    for w in text.lower().split():\n        out[w] = out.get(w, 0) + 1\n    return out\n",
+        "tests/test_wordcount.py": "from wordcount import count_words\n\ndef test_a():\n    assert count_words('a a') == {'a': 2}\n\ndef test_b():\n    assert count_words('') == {}\n\ndef test_c():\n    assert count_words('A!') == {'a': 1}\n",
+        "tests/conftest.py": "import sys, os\nsys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))\n",
+    },
+    "config-loader": {
+        "app/__init__.py": "",
+        "app/config.py": "def load_config(path):\n    out = {}\n    for line in open(path, encoding='utf-8'):\n        line = line.strip()\n        if not line or line.startswith('#'):\n            continue\n        k, v = line.split('=', 1)\n        out[k.strip()] = v.strip()\n    return out\n",
+    },
+    "csv-report": {
+        "report.py": "import csv\n\ndef summarize(csv_path):\n    out = {}\n    with open(csv_path, newline='') as f:\n        for row in csv.DictReader(f):\n            for k, v in row.items():\n                out[k] = out.get(k, 0) + int(v)\n    return out\n",
+    },
+    "inventory-package": {
+        "inventory/__init__.py": "",
+        "inventory/models.py": "from dataclasses import dataclass\n\n@dataclass\nclass Item:\n    name: str\n    price: float\n    quantity: int\n",
+        "inventory/store.py": "class Inventory:\n    def __init__(self):\n        self.items = {}\n    def add(self, item):\n        self.items[item.name] = item\n    def remove(self, name):\n        del self.items[name]\n    def total_value(self):\n        return sum(i.price * i.quantity for i in self.items.values())\n",
+        "README.md": "# inventory\n",
+    },
+    "cache-strategy-notes": {
+        "notes/comparison.md": "| 策略 | 淘汰依据 | 场景 |\n|---|---|---|\n| LRU | 最近最少使用 | 时间局部性 |\n| LFU | 次数最少 | 热点稳定 |\n| FIFO | 最早进入 | 简单 |\n\n## 结论\n默认用 LRU。\n",
+    },
+    "changelog-breaking": {
+        "breaking.md": "- v2.0 load_profile 不再接受 dict\n- v2.1 删除 legacy_sync\n",
+    },
+    "data-structures": {
+        "ds/__init__.py": "",
+        "ds/stack.py": "class Stack:\n    def __init__(self):\n        self._d = []\n    def push(self, x):\n        self._d.append(x)\n    def pop(self):\n        return self._d.pop()\n    def peek(self):\n        return self._d[-1]\n    def __len__(self):\n        return len(self._d)\n",
+        "ds/queue.py": "class Queue:\n    def __init__(self):\n        self._d = []\n    def enqueue(self, x):\n        self._d.append(x)\n    def dequeue(self):\n        return self._d.pop(0)\n    def __len__(self):\n        return len(self._d)\n",
+    },
+    "md2html": {
+        "md2html.py": "def convert(text):\n    out = []\n    for line in text.splitlines():\n        if not line.strip():\n            continue\n        if line.startswith('## '):\n            out.append(f'<h2>{line[3:]}</h2>')\n        elif line.startswith('# '):\n            out.append(f'<h1>{line[2:]}</h1>')\n        else:\n            out.append(f'<p>{line}</p>')\n    return chr(10).join(out)\n",
+    },
+    "date-utils": {
+        "dates.py": "from datetime import date\n\ndef days_between(a, b):\n    return (date.fromisoformat(b) - date.fromisoformat(a)).days\n\ndef is_weekend(d):\n    return date.fromisoformat(d).weekday() >= 5\n",
+    },
+    "api-design-decision": {
+        "decision.md": "# 决策\n\n方案 A：简单，但请求多。\n方案 B：请求少，服务端复杂。\n\n## 推荐\n推荐方案 B，移动端网络差。\n",
+    },
+}
+
+
+class TestBaselineTaskSet:
+    def test_loads_with_both_splits(self):
+        taskset = load_taskset(BASELINE)
+        assert taskset.select("dev") and taskset.select("holdout")
+        assert {t.category for t in taskset.tasks} == {"project", "research"}
+        assert set(REFERENCE_OUTPUTS) == {t.id for t in taskset.tasks}
+
+    @pytest.mark.parametrize("task_id", sorted(REFERENCE_OUTPUTS))
+    def test_empty_dir_fails_reference_passes(self, tmp_path, task_id):
+        task = load_taskset(BASELINE).get(task_id)
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        assert not evaluate_task(task, empty).passed
+
+        done = tmp_path / "done"
+        for rel, content in REFERENCE_OUTPUTS[task_id].items():
+            target = done / rel
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(content, encoding="utf-8")
+        result = evaluate_task(task, done)
+        assert result.passed, result.checks

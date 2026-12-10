@@ -176,7 +176,7 @@
   - Steps: 先写测试，覆盖"批量运行与指标汇总"的脚本化场景（两组三任务，六项指标和六条结果）和"一条命令跑三组基线"（脚本化模型，断言输出 A、B、L 三组并写出结果文件）。再实现：`python -m experiments.baseline --tasks <文件> [--groups A,B,L]`，成本取自各运行的账本合计，结果写入 `experiments/results/<时间戳>.json`。
   - Verify: `pytest tests/test_experiments.py -q`
   - Depends on: 8.2
-- [ ] 8.4 基线任务集
+- [x] 8.4 基线任务集
   - Files: `experiments/tasks/baseline.yaml`（新增）
   - Steps: 编写基线任务集：以生成多文件项目为主，另加少量调研类任务；每个任务的验收条件是确定性的，不依赖网络；按开发集和留出集划分，留出集不参与之后的提示词和默认值调优。任务数量和难度在 CP0 时与用户确认。
   - Verify: `python -c "from experiments.harness.taskset import load_taskset; load_taskset('experiments/tasks/baseline.yaml')"` 成功；每个任务的验收条件对一个空目录判定为失败、对手工准备的正确产物判定为通过（在测试中各抽查一个）
