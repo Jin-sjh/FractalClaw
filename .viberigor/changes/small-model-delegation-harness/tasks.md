@@ -126,7 +126,7 @@
   - Steps: 先写测试，覆盖 `execution-trace` 规格"配置快照"和"运行结束事件"的场景。再实现：`execute_task` 开始时把生效的设置、根节点配置、模型标识和上限脱敏后写入追踪目录；结束时（含异常路径）发出 `run_finished` 事件，带结束状态和账本合计。
   - Verify: `pytest tests/test_trace.py -q`
   - Depends on: 4.6、5.1
-- [ ] 5.5 追踪写入失败时标明不完整
+- [x] 5.5 追踪写入失败时标明不完整
   - Files: `src/fractalclaw/monitor/events.py`、`src/fractalclaw/scheduler/scheduler.py`、`tests/test_trace.py`
   - Steps: 先写测试，覆盖 `execution-trace` 规格"追踪写入失败不中断运行"：让事件写入抛出异常，运行照常结束，结果 `metadata` 中有 `trace_incomplete` 和失败次数。再实现：`EventCollector` 对写入和回调的异常计数（回调异常不再静默），`Scheduler` 在运行结束时把计数写入结果。
   - Verify: `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`

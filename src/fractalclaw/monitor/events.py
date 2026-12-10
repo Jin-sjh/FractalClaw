@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import threading
 import uuid
 from dataclasses import asdict, dataclass, field, fields
@@ -11,6 +12,8 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import Any, Optional
+
+logger = logging.getLogger(__name__)
 
 
 class EventType(Enum):
@@ -104,6 +107,14 @@ class EventCollector:
         self._shutdown = False
         self._event_file: Optional[Path] = None
         self._callbacks: list[callable] = []
+        # 追踪写入失败的次数：事件文件写入失败（按批次计）、事件回调抛出异常
+        self.write_failures = 0
+        self.callback_failures = 0
+
+    @property
+    def failures(self) -> int:
+        """追踪写入失败的总次数；大于 0 表示这次运行的追踪不完整。"""
+        return self.write_failures + self.callback_failures
 
     def add_callback(self, callback: callable) -> None:
         """Add a callback to be called on every event."""
@@ -129,8 +140,9 @@ class EventCollector:
         for callback in self._callbacks:
             try:
                 callback(event)
-            except Exception:
-                pass
+            except Exception as exc:
+                self.callback_failures += 1
+                logger.warning("Event callback failed: %s", exc)
 
         if needs_flush:
             self._flush_sync()
@@ -183,8 +195,9 @@ class EventCollector:
         try:
             with open(self._event_file, "a", encoding="utf-8") as f:
                 f.writelines(lines)
-        except Exception:
-            pass
+        except Exception as exc:
+            self.write_failures += 1
+            logger.warning("Failed to write %d trace event(s): %s", len(lines), exc)
 
     async def flush(self) -> None:
         """Async flush of buffered events."""

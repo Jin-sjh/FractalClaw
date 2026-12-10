@@ -290,3 +290,43 @@ class TestSnapshotAndRunFinished:
         events = EventCollector(tmp_path).read_events(task_id)
         assert events[-1].event_type is EventType.RUN_FINISHED
         assert events[-1].metadata["run_status"] == "failed"
+
+
+# ---- 追踪写入失败时标明不完整（任务 5.5）
+
+
+class TestTraceIncomplete:
+    def test_collector_counts_failures(self, tmp_path):
+        collector = EventCollector(tmp_path)
+        collector.set_task("t1")
+        collector._event_file = tmp_path  # 目录无法以追加方式打开
+        collector.add_callback(lambda e: (_ for _ in ()).throw(RuntimeError("callback broke")))
+        collector.emit(FractalEvent(event_type=EventType.AUDIT))
+        assert collector.write_failures == 1
+        assert collector.callback_failures == 1
+        assert collector.failures == 2
+
+    async def test_run_continues_and_result_marks_incomplete(self, tmp_path, monkeypatch):
+        from tests.test_run_lifecycle import _scheduler
+
+        def broken_flush(self):
+            self._buffer.clear()
+            self.write_failures += 1
+
+        monkeypatch.setattr(EventCollector, "_flush_sync", broken_flush)
+        agent, _ = make_root([text("done")])
+        scheduler, task_id = _scheduler(tmp_path, agent)
+
+        result = await scheduler.execute_task(task_id)
+
+        assert result.metadata["run_status"] == "completed"
+        assert result.metadata["trace_incomplete"] is True
+        assert result.metadata["trace_failures"] >= 1
+
+    async def test_complete_trace_is_not_marked(self, tmp_path):
+        from tests.test_run_lifecycle import _scheduler
+
+        agent, _ = make_root([text("done")])
+        scheduler, task_id = _scheduler(tmp_path, agent)
+        result = await scheduler.execute_task(task_id)
+        assert result.metadata.get("trace_incomplete") in (None, False)

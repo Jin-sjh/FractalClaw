@@ -674,6 +674,11 @@ class Scheduler:
                     )
                 )
 
+            trace_failures = event_collector.failures + run_context.trace_failures
+            if trace_failures:
+                result.metadata["trace_incomplete"] = True
+                result.metadata["trace_failures"] = trace_failures
+
             return result
 
         except Exception as e:
