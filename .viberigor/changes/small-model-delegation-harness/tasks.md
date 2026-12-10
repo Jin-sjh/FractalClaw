@@ -171,7 +171,7 @@
   - Steps: 先写测试，覆盖 `experiment-harness` 规格"对照组""成功只由验收条件判定"的场景，以及"批量运行与指标汇总"中单个任务出错的场景，用脚本化模型。再实现：组配置指定模型、是否允许委派（不允许时把 `planning.max_depth` 设为 0，根节点直接自己执行）、硬上限；实验默认上限写在 `groups.yaml`；运行器为每个任务建独立的工作区根，通过 `Scheduler` 执行，结束后按验收条件判定成败，记录运行标识。
   - Verify: `pytest tests/test_experiments.py -q`
   - Depends on: 4.6、8.1
-- [ ] 8.3 指标汇总与基线命令
+- [x] 8.3 指标汇总与基线命令
   - Files: `experiments/harness/metrics.py`、`experiments/baseline.py`（新增）、`.gitignore`（忽略 `experiments/results/`）、`tests/test_experiments.py`
   - Steps: 先写测试，覆盖"批量运行与指标汇总"的脚本化场景（两组三任务，六项指标和六条结果）和"一条命令跑三组基线"（脚本化模型，断言输出 A、B、L 三组并写出结果文件）。再实现：`python -m experiments.baseline --tasks <文件> [--groups A,B,L]`，成本取自各运行的账本合计，结果写入 `experiments/results/<时间戳>.json`。
   - Verify: `pytest tests/test_experiments.py -q`

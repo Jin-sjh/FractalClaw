@@ -282,3 +282,81 @@ class TestRunner:
         assert result.run_status == "budget_exceeded"
         assert result.success is False
         assert result.checks[0]["passed"] is True
+
+
+# ---- 指标汇总与基线命令（任务 8.3）
+
+from experiments.harness.metrics import format_table, summarize_groups
+
+
+class TestMetrics:
+    async def test_two_groups_three_tasks(self, tmp_path):
+        scripts = {"t1": _writes(), "t2": [text("claims done")] + [text("ok")] * 3, "t3": _writes()}
+
+        runner = ExperimentRunner(_groups(tmp_path), ScriptedBuilder(scripts), tmp_path / "out")
+        results = await runner.run([_task("t1"), _task("t2"), _task("t3")], ["A", "B"])
+
+        assert len(results) == 6
+        assert all(r.run_id and Path(r.events_file).exists() for r in results)
+        summary = summarize_groups(results)
+        assert set(summary) == {"A", "B"}
+        for metrics in summary.values():
+            assert metrics["tasks"] == 3
+            assert metrics["successes"] == 2
+            assert abs(metrics["success_rate"] - 2 / 3) < 1e-9
+            assert set(metrics) >= {"tasks", "successes", "success_rate", "total_cost", "cost_per_success", "total_duration"}
+        table = format_table(summary)
+        assert "A" in table and "B" in table
+
+    def test_cost_per_success_without_success(self):
+        from experiments.harness.runner import TaskRunResult
+
+        results = [TaskRunResult(group="A", task_id="t", run_id="r", success=False, agent_success=False, run_status="failed", cost=1.5)]
+        summary = summarize_groups(results)
+        assert summary["A"]["cost_per_success"] is None
+        assert summary["A"]["total_cost"] == 1.5
+
+
+class TestBaselineCommand:
+    async def test_runs_three_groups_and_writes_results(self, tmp_path, capsys):
+        from experiments import baseline
+
+        tasks = _write(tmp_path, """
+        tasks:
+          - id: t1
+            split: dev
+            task: create hello.py
+            checks:
+              - file: hello.py
+                pattern: "def hello"
+        """)
+        groups_file = _write(tmp_path, GROUPS, "groups.yaml")
+        builder = ScriptedBuilder({"t1": _writes()})
+        out_dir = tmp_path / "results"
+
+        code = await baseline.run_baseline(
+            ["--tasks", str(tasks), "--groups-file", str(groups_file), "--output-dir", str(out_dir), "--work-dir", str(tmp_path / "runs")],
+            agent_builder=builder,
+        )
+
+        assert code == 0
+        out = capsys.readouterr().out
+        for name in ("A", "B", "L"):
+            assert name in out
+        [result_file] = list(out_dir.glob("*.json"))
+        data = json.loads(result_file.read_text(encoding="utf-8"))
+        assert set(data["metrics"]) == {"A", "B", "L"}
+        assert [(r["group"], r["task_id"]) for r in data["results"]] == [("A", "t1"), ("B", "t1"), ("L", "t1")]
+        assert all(r["run_id"] for r in data["results"])
+
+    def test_real_builder_requires_model(self):
+        from experiments.baseline import build_real_agent
+        from experiments.harness.groups import GroupConfig
+        from fractalclaw.agent.base import AgentConfig, AgentRole
+
+        with pytest.raises(ValueError, match="A"):
+            build_real_agent(GroupConfig(name="A", model=None), _task("t1"), AgentConfig(name="r", role=AgentRole.ROOT))
+
+    def test_results_dir_is_ignored(self):
+        ignore = (Path(__file__).parent.parent / ".gitignore").read_text(encoding="utf-8")
+        assert "experiments/results/" in ignore

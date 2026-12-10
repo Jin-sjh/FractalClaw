@@ -127,3 +127,5 @@ site/
 
 # Frontend dependencies
 node_modules/
+# 实验结果（运行产物，含各次运行的工作区与追踪）
+experiments/results/

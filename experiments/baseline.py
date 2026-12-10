@@ -1,0 +1,112 @@
+"""在同一任务集上依次跑对照组（默认 A、B、L），输出指标表，结果写入文件。
+
+用法：
+    python -m experiments.baseline --tasks experiments/tasks/baseline.yaml [--groups A,B,L]
+        [--split dev|holdout|all] [--groups-file experiments/groups.yaml]
+        [--output-dir experiments/results] [--work-dir <各次运行的工作区根>]
+
+真实运行需要在 experiments/groups.yaml 填好 strong、small 模型，并在 .env 中配置对应提供方的凭据。
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import json
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Optional
+
+from experiments.harness.groups import GroupConfig, apply_group, load_groups
+from experiments.harness.metrics import format_table, summarize_groups
+from experiments.harness.runner import AgentBuilder, ExperimentRunner
+from experiments.harness.taskset import ExperimentTask, load_taskset
+from fractalclaw.agent.base import Agent, AgentConfig
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_GROUPS_FILE = REPO_ROOT / "experiments" / "groups.yaml"
+DEFAULT_OUTPUT_DIR = REPO_ROOT / "experiments" / "results"
+
+
+def build_real_agent(group: GroupConfig, task: ExperimentTask, config: AgentConfig) -> Agent:
+    """用真实模型构造根节点：提供方取自 .env，配置默认值取自 configs/settings.yaml。"""
+    if not group.model:
+        raise ValueError(
+            f"对照组 {group.name} 没有配置模型：在 experiments/groups.yaml 的 models 中填写 "
+            f"{group.model_role or 'model'} 对应的模型标识"
+        )
+    from dotenv import load_dotenv
+
+    from fractalclaw.agent.factory import AgentFactory
+    from fractalclaw.llm import ProviderPool
+
+    load_dotenv(REPO_ROOT / ".env")
+    provider_name = group.provider or os.getenv("DEFAULT_PROVIDER", "openai")
+    provider = ProviderPool().get_provider(provider_name)
+    if provider is None:
+        raise ValueError(f"无法创建提供方 {provider_name}，请检查 .env 中的凭据")
+    factory = AgentFactory(config_dir=REPO_ROOT / "configs", llm_provider=provider)
+    if config.plan_config is None:
+        config.plan_config = factory._build_plan_config()
+    if config.llm_config is None:
+        config.llm_config = factory._build_llm_config({})
+    return factory.create_from_config(apply_group(config, group))
+
+
+def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(prog="python -m experiments.baseline")
+    parser.add_argument("--tasks", required=True, help="任务集 YAML 文件")
+    parser.add_argument("--groups", default="A,B,L", help="逗号分隔的对照组，默认 A,B,L")
+    parser.add_argument("--groups-file", default=str(DEFAULT_GROUPS_FILE))
+    parser.add_argument("--split", default="dev", choices=["dev", "holdout", "all"], help="默认只跑开发集")
+    parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR))
+    parser.add_argument("--work-dir", default=None, help="各次运行的工作区根，默认为结果目录下的 runs/<时间戳>")
+    return parser.parse_args(argv)
+
+
+async def run_baseline(argv: Optional[list[str]] = None, agent_builder: Optional[AgentBuilder] = None) -> int:
+    args = _parse_args(argv)
+    taskset = load_taskset(args.tasks)
+    groups = load_groups(args.groups_file)
+    group_names = [g.strip() for g in args.groups.split(",") if g.strip()]
+    tasks = taskset.select(None if args.split == "all" else args.split)
+    if not tasks:
+        print(f"任务集 {taskset.name} 中没有 split={args.split} 的任务", file=sys.stderr)
+        return 1
+
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    output_dir = Path(args.output_dir)
+    work_dir = Path(args.work_dir) if args.work_dir else output_dir / "runs" / stamp
+    runner = ExperimentRunner(groups, agent_builder or build_real_agent, work_dir)
+    results = await runner.run(tasks, group_names)
+    metrics = summarize_groups(results)
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    result_file = output_dir / f"{stamp}.json"
+    result_file.write_text(
+        json.dumps(
+            {
+                "created_at": datetime.now().isoformat(),
+                "taskset": {"name": taskset.name, "source": taskset.source, "split": args.split},
+                "groups": {name: groups.groups[name].to_dict() for name in group_names},
+                "metrics": metrics,
+                "results": [r.to_dict() for r in results],
+            },
+            ensure_ascii=False,
+            indent=2,
+        ),
+        encoding="utf-8",
+    )
+    print(format_table(metrics))
+    print(f"\n结果文件：{result_file}")
+    return 0
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    return asyncio.run(run_baseline(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

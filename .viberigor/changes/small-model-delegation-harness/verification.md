@@ -38,6 +38,7 @@
 | 7.1 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw`；基线测试节点标识对照 | 294 passed；ruff 1046（≤1105）；mypy 375（≤379）；原有 147 个测试全部存在 | 验收条件 1 到 12、15 逐条对应测试，写在本文件“验收条件”表中；13 已产出待 CP0 确认，14 留给任务 10.1 |
 | 8.1 | `pytest tests/test_experiments.py -q`；`pytest tests/ -q` | 12 passed；307 passed | 实现前因模块不存在而收集报错。格式错误（缺 id、id 重复、split 不合法、缺任务文本、缺验收条件、验收条件既无 file 也无 command、正则非法）都在加载时报错，信息含任务标识；缺 id 时用序号 #n。命令型验收在产物目录中以 shell 运行，默认超时 120 秒 |
 | 8.2 | `pytest tests/test_experiments.py -q`；`pytest tests/ -q` | 22 passed；317 passed | 实现前因模块不存在而收集报错。不允许委派的组经 `apply_group` 把 `planning.max_depth` 设为 0。运行器为每组每任务建独立工作区根，经 `Scheduler` 执行，组配置写入配置快照的 `settings.experiment`；成败只看验收条件，异常、超出预算、取消计为失败；用量取自追踪中的 `run_finished`。`groups.yaml` 的 strong、small 模型留空，待用户确定（design.md Open Questions）。写测试时一处设计有误（首次调用即超限导致文件未写出），已改为每次 600 token |
+| 8.3 | `pytest tests/test_experiments.py -q`；`pytest tests/ -q` | 27 passed；322 passed | 实现前因模块不存在而收集报错。指标按组汇总六项（另带 token 合计和价格未知的调用次数，后者大于 0 时表中成本加星号）；每次成功的成本在没有成功时为空。`python -m experiments.baseline` 默认跑 A、B、L 的开发集，结果写入 `experiments/results/<时间戳>.json`，各次运行的工作区放在 `experiments/results/runs/<时间戳>/`，整个目录已加入 `.gitignore`。真实模型的构造函数 `build_real_agent` 只测了未配置模型时报错，真实调用留给任务 10.2 |
 
 ## 规格一致性
 
