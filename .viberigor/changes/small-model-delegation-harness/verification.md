@@ -82,7 +82,11 @@
 | 12 六处兜底 | `test_fallback_events.py` 的 7 个测试（配置生成兜底有两个触发点） | 通过 |
 | 13 论文对照 | `research/papers-diff.md`（人工验收，CP0 汇报） | 已产出，待 CP0 确认 |
 | 14 真实模型端到端 | 任务 10.1，2026-12-10 用户决定暂缓（尚无真实模型的 API Key）；需要用户选定模型并同意费用；范围外问题 I-001（真实提供方无法构造）已于 acae21f 修复 | 未进行 |
-| 15 回归 | `pytest tests/ -q` 294 passed；基线 147 个测试按节点标识逐一比对全部存在（`git archive 6265d0c tests` 后 `--collect-only` 对照）；`ruff check .` 1046 个（基线 1105）；`mypy src/fractalclaw` 375 个（基线 379） | 通过 |
+| 15 回归 | `pytest tests/ -q` 342 passed（第 8、9 组完成后）；基线 147 个测试按节点标识逐一比对全部存在（`git archive 6265d0c tests` 后 `--collect-only` 对照）；`ruff check .` 1058 个（基线 1105）；`mypy src/fractalclaw` 374 个（基线 379） | 通过 |
+| 16 批量运行与指标 | `test_experiments.py::TestMetrics::test_two_groups_three_tasks`（两组三任务，六项指标、六条结果、每条结果的事件文件存在）；`TestRunner::test_agent_claims_success_but_checks_fail`、`test_one_task_error_does_not_stop_batch`、`test_budget_exceeded_counts_as_failure` | 通过（脚本化模型） |
+| 17 一条命令跑三组 | `TestBaselineCommand::test_runs_three_groups_and_writes_results`（脚本化模型，输出 A、B、L 并写出结果文件）。真实模型上的运行是任务 10.2，随 10.1 暂缓；`experiments/groups.yaml` 的 strong、small 模型待用户确定；基线任务集 `experiments/tasks/baseline.yaml` 为草案，数量与难度待用户确认 | 自动化部分通过；人工验收待 CP1 |
+| 18 归因链与运行对比 | `test_trace_cli.py::TestChain` 全部（子节点调用错误次数用尽后根节点失败、最早失败的叶节点、成功运行无链路）；`TestDiff` 全部；`test_trace.py::TestNodeFinished`（节点结束事件记录终止原因）。提案写的是“成功率、成本、耗时的差异”，单次运行的 diff 输出结束状态（成败）、调用次数、token、成本、耗时；成功率的差异由第 17 条的基线结果文件按组给出 | 通过 |
+| 19 默认硬上限 | `TestGroups::test_default_budget_and_override`、`test_shipped_groups_have_limits`；`TestRunner::test_default_budget_in_snapshot`（配置快照中有默认上限） | 通过 |
 
 ## 未覆盖的范围
 
