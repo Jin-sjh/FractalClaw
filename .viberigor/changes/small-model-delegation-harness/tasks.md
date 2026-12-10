@@ -26,7 +26,7 @@
   - Files: `src/fractalclaw/common/paths.py`（新增）、`tests/test_paths.py`（新增）
   - Steps: 先写测试，覆盖 `access-control` 规格中"单一的路径判定"的三个场景，另加：工作区自身、相对路径、绝对路径在工作区内。符号链接的场景在 Windows 上创建链接失败时跳过并注明原因。再实现：返回规范化的绝对路径和是否在工作区内，用解析后的路径做比较，不用字符串前缀。
   - Verify: `pytest tests/test_paths.py -q`
-- [ ] 1.4 密钥脱敏
+- [x] 1.4 密钥脱敏
   - Files: `src/fractalclaw/common/redact.py`（新增）、`tests/test_redact.py`（新增）
   - Steps: 先写测试：名称匹配密钥模式（含 `KEY`、`TOKEN`、`SECRET`、`PASSWORD`，不区分大小写）、值长度不少于 8 的环境变量，其值在文本和嵌套的字典、列表中都被替换为占位符；不匹配的变量和短值不替换；名称匹配判定函数可单独调用（任务 4.3 复用）。再实现。
   - Verify: `pytest tests/test_redact.py -q`
