@@ -136,6 +136,8 @@ class AgentFactory:
             enable_reflection=config.enable_reflection,
             system_prompt=config.system_prompt,
             workflow=config.workflow,
+            max_tool_error_rounds=config.max_tool_error_rounds,
+            idle_repeat_rounds=config.idle_repeat_rounds,
         )
         agent = BaseAgent(normalized_config)
         return self._configure_agent(agent, tool_defs, cache_key=cache_key)
@@ -155,6 +157,8 @@ class AgentFactory:
             max_iterations=behavior.get("max_iterations", 10),
             enable_planning=behavior.get("enable_planning", True),
             enable_reflection=behavior.get("enable_reflection", True),
+            max_tool_error_rounds=behavior.get("max_tool_error_rounds", 3),
+            idle_repeat_rounds=behavior.get("idle_repeat_rounds", 3),
             system_prompt=data.system_prompt,
             llm_config=self._build_llm_config(data.llm),
             memory_config=self._build_memory_config(),

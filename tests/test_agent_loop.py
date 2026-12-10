@@ -191,3 +191,79 @@ class TestToolCallErrors:
         agent, _ = make_agent([tool_call("bad", {}), text("done")], tools=[tool])
         result = await execute_self(agent)
         assert not result.success
+
+
+class TestLoopLimits:
+    async def test_three_rounds_of_call_errors_end_node(self):
+        agent, provider = make_agent([tool_call("no_such_tool", {}) for _ in range(5)])
+        result = await execute_self(agent)
+        assert provider.call_count == 3
+        assert not result.success
+        assert result.metadata["termination_reason"] == "tool_error_limit"
+        assert "调用错误次数用尽" in result.error
+
+    async def test_correct_call_resets_error_count(self):
+        agent, _ = make_agent([
+            tool_call("no_such_tool", {}), tool_call("no_such_tool", {}),
+            tool_call("fake", {}), tool_call("no_such_tool", {}), text("done"),
+        ])
+        result = await execute_self(agent)
+        assert result.success
+        assert result.metadata["termination_reason"] == "answered"
+
+    async def test_repeated_identical_calls_are_idle(self):
+        agent, provider = make_agent([tool_call("fake", {"value": "same"}) for _ in range(5)])
+        result = await execute_self(agent)
+        assert provider.call_count == 3
+        assert not result.success
+        assert result.metadata["termination_reason"] == "idle"
+
+    async def test_different_arguments_are_not_idle(self):
+        agent, _ = make_agent(
+            [tool_call("fake", {"value": str(i)}) for i in range(3)] + [text("done")]
+        )
+        result = await execute_self(agent)
+        assert result.metadata["termination_reason"] == "answered"
+
+    async def test_limits_are_configurable(self):
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": "same"}) for _ in range(5)], idle_repeat_rounds=2
+        )
+        result = await execute_self(agent)
+        assert provider.call_count == 2
+        assert result.metadata["termination_reason"] == "idle"
+
+        agent, provider = make_agent(
+            [tool_call("no_such_tool", {}) for _ in range(5)], max_tool_error_rounds=1
+        )
+        result = await execute_self(agent)
+        assert provider.call_count == 1
+        assert result.metadata["termination_reason"] == "tool_error_limit"
+
+    async def test_limit_stops_following_steps(self):
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": "same"}) for _ in range(3)] + [text("never")]
+        )
+        result = await execute_self(agent, steps=["first", "second"])
+        assert provider.call_count == 3
+        assert result.metadata["termination_reason"] == "idle"
+
+
+def test_factory_reads_limits_from_behavior(tmp_path):
+    from fractalclaw.agent.factory import AgentFactory
+    from fractalclaw.agent.loader import AgentConfigData
+
+    factory = AgentFactory(tmp_path)
+    data = AgentConfigData(
+        name="x", description="d", role="worker",
+        behavior={"max_tool_error_rounds": 5, "idle_repeat_rounds": 4},
+    )
+    agent = factory._build_agent(data)
+    assert agent.config.max_tool_error_rounds == 5
+    assert agent.config.idle_repeat_rounds == 4
+
+
+def test_default_limits_are_three():
+    config = AgentConfig()
+    assert config.max_tool_error_rounds == 3
+    assert config.idle_repeat_rounds == 3

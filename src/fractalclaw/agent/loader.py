@@ -23,7 +23,9 @@ class GlobalSettings:
         "max_iterations": 10,
         "enable_planning": True,
         "enable_reflection": True,
-        "max_replan_attempts": 3
+        "max_replan_attempts": 3,
+        "max_tool_error_rounds": 3,
+        "idle_repeat_rounds": 3
     })
     memory: dict[str, Any] = field(default_factory=lambda: {
         "max_short_term_entries": 100,

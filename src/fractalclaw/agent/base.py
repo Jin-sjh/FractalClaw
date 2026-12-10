@@ -198,6 +198,8 @@ class AgentConfig:
     enable_reflection: bool = True
     system_prompt: Optional[str] = None
     workflow: Optional[WorkflowConfig] = None
+    max_tool_error_rounds: int = 3
+    idle_repeat_rounds: int = 3
 
     def get_profile(self) -> AgentProfile:
         if self.profile is not None:
@@ -302,6 +304,7 @@ class Agent(ABC):
         self._current_plan: Optional[Plan] = None
         self._last_plan_result: Optional[PlanResult] = None
         self._last_act_count = 0
+        self._reset_loop_guards()
 
         self._workspace_path: Optional[Path] = None
         self._workspace_manager: Optional["AgentWorkspaceManager"] = None
@@ -1344,6 +1347,7 @@ Respond with ONLY this JSON (no markdown fences):
 
         self._state = AgentState.THINKING
         self._last_act_count = len(results)
+        self._update_loop_guards(results)
 
         if self._workspace_manager:
             self._workspace_manager.log_state_change(
@@ -1632,7 +1636,39 @@ If needs_subagents is false, set "agents" to [].
         """判断是否应该继续执行迭代循环：本轮执行了工具调用，且未达到迭代上限。"""
         if self._iteration >= self.config.max_iterations:
             return False
+        if self._loop_stop_reason is not None:
+            return False
         return self._last_act_count > 0
+
+    def _reset_loop_guards(self) -> None:
+        self._loop_stop_reason: Optional[str] = None
+        self._call_error_rounds = 0
+        self._last_round_signature: Optional[tuple] = None
+        self._identical_rounds = 0
+
+    def _update_loop_guards(self, calls: list[ToolCall]) -> None:
+        """按本轮的调用更新连续调用错误和空转的计数；达到上限时记下终止原因。"""
+        import json
+
+        if any(c.metadata.get("call_error") for c in calls):
+            self._call_error_rounds += 1
+        else:
+            self._call_error_rounds = 0
+
+        signature = tuple(
+            (c.name, json.dumps(c.arguments, sort_keys=True, ensure_ascii=False, default=str))
+            for c in calls
+        )
+        if signature and signature == self._last_round_signature:
+            self._identical_rounds += 1
+        else:
+            self._identical_rounds = 1 if signature else 0
+        self._last_round_signature = signature
+
+        if self._call_error_rounds >= self.config.max_tool_error_rounds:
+            self._loop_stop_reason = TERMINATION_TOOL_ERROR_LIMIT
+        elif self._identical_rounds >= self.config.idle_repeat_rounds:
+            self._loop_stop_reason = TERMINATION_IDLE
 
     @abstractmethod
     async def run(self, context: AgentContext) -> AgentResult:
@@ -1689,6 +1725,11 @@ TERMINATION_BUDGET_EXCEEDED = "budget_exceeded"
 CALL_ERROR_UNKNOWN_TOOL = "unknown_tool"
 CALL_ERROR_INVALID_JSON = "invalid_json"
 CALL_ERROR_INVALID_ARGUMENTS = "invalid_arguments"
+
+_LOOP_STOP_ERRORS = {
+    TERMINATION_TOOL_ERROR_LIMIT: "调用错误次数用尽：模型连续多轮调用了不存在的工具或给出了不合法的参数",
+    TERMINATION_IDLE: "空转：模型连续多轮发出完全相同的工具调用",
+}
 
 
 # 框架内部文件过滤常量
@@ -2046,6 +2087,7 @@ class BaseAgent(Agent):
         """按照预定义的workflow步骤顺序执行，不进行LLM规划和评估重规划。"""
         workflow = self.config.workflow
         self._state = AgentState.PLANNING
+        self._reset_loop_guards()
 
         if self._workspace_manager:
             self._workspace_manager.log_state_change(
@@ -2167,6 +2209,7 @@ class BaseAgent(Agent):
     ) -> AgentResult:
         """自己执行计划（不委托给子Agent）。"""
         self._state = AgentState.THINKING
+        self._reset_loop_guards()
 
         tools = self._tools.get_tool_schemas()
 
@@ -2198,13 +2241,15 @@ Execute this step using the available tools. Focus ONLY on this step.
                         response = await self._llm.continue_chat(tools=tools if tools else None)
                     else:
                         break
+                if self._loop_stop_reason is not None:
+                    break
             
             if response is None:
                 response = await self._think(context)
         else:
             response = await self._think(context)
 
-        while self._iteration < self.config.max_iterations:
+        while self._loop_stop_reason is None and self._iteration < self.config.max_iterations:
             self._iteration += 1
 
             if response.tool_calls:
@@ -2215,9 +2260,12 @@ Execute this step using the available tools. Focus ONLY on this step.
             else:
                 break
 
-        termination_reason = (
-            TERMINATION_MAX_ITERATIONS if response.tool_calls else TERMINATION_ANSWERED
-        )
+        if self._loop_stop_reason is not None:
+            termination_reason = self._loop_stop_reason
+        elif response.tool_calls:
+            termination_reason = TERMINATION_MAX_ITERATIONS
+        else:
+            termination_reason = TERMINATION_ANSWERED
 
         output = response.content
         output_fallback = False
@@ -2238,11 +2286,14 @@ Execute this step using the available tools. Focus ONLY on this step.
             if not tc.metadata.get("call_error")
         )
 
+        loop_error = _LOOP_STOP_ERRORS.get(termination_reason)
+
         return AgentResult(
-            success=not has_failed_tools,
+            success=not has_failed_tools and loop_error is None,
             output=output,
             tool_calls=tool_history,
             iterations=self._iteration,
+            error=loop_error,
             metadata={
                 "execution_mode": "self",
                 "complexity": plan_result.complexity.value,

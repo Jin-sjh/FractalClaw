@@ -10,6 +10,8 @@ behavior:
   enable_planning: true
   enable_reflection: true
   max_replan_attempts: 5
+  max_tool_error_rounds: 3
+  idle_repeat_rounds: 3
 
 memory:
   max_working_entries: 10

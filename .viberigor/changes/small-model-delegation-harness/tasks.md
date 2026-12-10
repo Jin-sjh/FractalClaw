@@ -53,7 +53,7 @@
   - Steps: 先写测试，覆盖 `agent-loop` 规格"工具调用错误作为结果返回给模型"的四个场景和"已纠正的调用错误不判节点失败"的两个场景。再实现：在 `_act` 中捕获 `ToolNotFoundError`，回灌"工具不存在"和可用工具名；参数 JSON 解析失败时不执行工具，回灌原因和原始字符串的前 200 个字符；参数校验失败（`ToolManager` 返回失败记录）时回灌出错字段；工具异常回灌异常文本。这三类调用错误在调用记录上做标记，`_execute_self` 的成功判定跳过带标记的记录。`ToolManager.execute` 的接口和抛出行为不变。
   - Verify: `pytest tests/test_agent_loop.py -q`；`pytest tests/test_tools_read_characterization.py -q`
   - Depends on: 2.2
-- [ ] 2.5 连续调用错误上限与空转检测
+- [x] 2.5 连续调用错误上限与空转检测
   - Files: `src/fractalclaw/agent/base.py`、`src/fractalclaw/agent/factory.py`、`src/fractalclaw/agent/loader.py`、`src/fractalclaw/agent/config_validator.py`（如校验未知键）、`configs/settings.yaml`、`tests/test_agent_loop.py`
   - Steps: 先写测试，覆盖 `agent-loop` 规格"连续调用错误的上限"和"空转检测"的四个场景，以及两个配置键可以改小。再实现：`AgentConfig` 新增 `max_tool_error_rounds`、`idle_repeat_rounds`，从 `behavior` 段读取，默认 3；空转按"工具名加规范化后的参数"比较。两种结束都使节点结果为失败，并写入终止原因。
   - Verify: `pytest tests/test_agent_loop.py tests/test_factory.py tests/test_loader.py tests/test_config_validator.py -q`
