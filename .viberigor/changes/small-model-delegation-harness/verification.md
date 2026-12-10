@@ -14,6 +14,7 @@
 | 1.2 | `pytest tests/test_run_context.py -q`；`pytest tests/ -q` | 15 passed；166 passed | 实现前测试因模块不存在收集失败；依赖检查改为静态分析 import，因包根 `fractalclaw/__init__.py` 会导入全部子包 |
 | 1.3 | `pytest tests/test_paths.py -q`；`pytest tests/ -q` | 9 passed；175 passed | 实现前测试因模块不存在收集失败；Windows 无权创建符号链接时改用目录联接验证符号链接场景 |
 | 1.4 | `pytest tests/test_redact.py -q`；`pytest tests/ -q` | 6 passed；181 passed | 实现前测试因模块不存在收集失败 |
+| 2.1 | `pytest tests/test_llm_engine.py -q`；`pytest tests/ -q` | 5 passed；186 passed | 实现前测试因缺少 `continue_chat` 失败（AttributeError）；`chat` 改为追加用户消息后调用 `continue_chat`，行为不变 |
 
 ## 规格一致性
 

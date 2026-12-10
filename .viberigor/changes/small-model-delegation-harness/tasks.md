@@ -33,7 +33,7 @@
 
 ## 2. 运行循环（agent-loop）
 
-- [ ] 2.1 `LLMEngine` 的续接调用
+- [x] 2.1 `LLMEngine` 的续接调用
   - Files: `src/fractalclaw/llm/engine.py`、`tests/test_llm_engine.py`（新增）
   - Steps: 先写测试：`continue_chat(tools=...)` 把现有对话原样发给提供方，不追加用户消息，回复照常加入对话历史；带工具时走非流式，不带工具时按 `config.stream` 选择，与 `chat` 一致。再实现，`chat` 的行为不变。
   - Verify: `pytest tests/test_llm_engine.py -q`

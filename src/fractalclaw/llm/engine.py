@@ -271,9 +271,17 @@ class LLMEngine:
         tools: Optional[list[dict[str, Any]]] = None,
         provider_name: Optional[str] = None,
     ) -> LLMResponse:
-        provider = self._resolve_provider(provider_name)
-
+        self._resolve_provider(provider_name)
         self.add_user_message(user_input)
+        return await self.continue_chat(tools=tools, provider_name=provider_name)
+
+    async def continue_chat(
+        self,
+        tools: Optional[list[dict[str, Any]]] = None,
+        provider_name: Optional[str] = None,
+    ) -> LLMResponse:
+        """把现有对话原样发给模型，不追加用户消息。用于工具调用之后的续接轮次。"""
+        provider = self._resolve_provider(provider_name)
         messages = self.get_context()
 
         if tools:
