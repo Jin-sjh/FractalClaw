@@ -223,7 +223,20 @@ class ToolManager:
             params = tool.parameters_model(**arguments)
 
             if inspect.iscoroutinefunction(tool.execute):
-                result = await tool.execute(params, context)
+                timeout = tool.get_timeout(params)
+                if timeout is None:
+                    timeout = self.config.default_timeout
+                try:
+                    result = await asyncio.wait_for(tool.execute(params, context), timeout=timeout)
+                except asyncio.TimeoutError:
+                    call.status = ToolStatus.TIMEOUT
+                    call.error = f"工具 {name} 执行超时（{timeout:g} 秒）"
+                    call.result = ToolResult.error(
+                        title=name,
+                        error_message=call.error,
+                        timeout=timeout,
+                    )
+                    return call
             else:
                 result = tool.execute(params, context)
 

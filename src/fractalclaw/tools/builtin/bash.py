@@ -44,6 +44,12 @@ class BashTool(BaseTool):
 
     DEFAULT_TIMEOUT = 120
     MAX_OUTPUT_LENGTH = 50000
+    TIMEOUT_MARGIN = 10
+
+    def get_timeout(self, params: Optional[ToolParameters]) -> Optional[float]:
+        """总超时为本次命令超时加余量，不提前截断命令自身的超时。"""
+        command_timeout = getattr(params, "timeout", None) or self.DEFAULT_TIMEOUT
+        return command_timeout + self.TIMEOUT_MARGIN
 
     async def execute(self, params: BashParameters, ctx: ToolContext) -> ToolResult:
         """Execute the bash tool.

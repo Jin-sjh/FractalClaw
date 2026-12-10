@@ -22,6 +22,8 @@ class LLMGenerateTool(BaseTool):
     parameters_model = LLMGenerateParameters
     category = "llm"
     tags = ["llm", "generate", "ai"]
+    # 模型调用超时 60 秒，最多 4 次尝试，另加重试等待的余量
+    timeout = 300.0
 
     def __init__(self, llm_provider: Any = None, default_model: str = "gpt-4"):
         self._llm_provider = llm_provider

@@ -54,6 +54,7 @@ class TavilySearchTool(BaseTool):
     category = "search"
     tags = ["search", "web", "tavily", "internet"]
     version = "1.0.0"
+    timeout = 120.0
 
     def __init__(self, api_key: Optional[str] = None):
         """Initialize Tavily search tool.

@@ -19,6 +19,7 @@
 | 2.3 | `pytest tests/test_agent_loop.py -q`；`pytest tests/ -q` | 9 passed；195 passed | 实现前 2 个失败：步骤提示每轮重发（用户消息 4 条、工作流 3 条）。工作流步骤的输出改取工具循环结束后的最后一次回复（此前取的是要求工具调用的那次回复，内容为空） |
 | 2.4 | `pytest tests/test_agent_loop.py -q`；`pytest tests/test_tools_read_characterization.py -q`；`pytest tests/ -q` | 15 passed；全量 201 passed（含读工具特征测试） | 实现前 3 个失败：不存在的工具抛出 `ToolNotFoundError` 终止（2 个），非法 JSON 被当作空参数执行（1 个）。参数不合模式和工具异常两个场景在 2.2 之后已通过。`ToolManager` 只新增 `metadata["error_kind"]` 标记，接口和抛出行为不变 |
 | 2.5 | `pytest tests/test_agent_loop.py tests/test_factory.py tests/test_loader.py tests/test_config_validator.py -q`；`pytest tests/ -q` | 全量 209 passed（含 4 个指定文件） | 实现前 6 个失败（无上限时一直调用到脚本用完；配置字段不存在）。`config_validator` 的 `BEHAVIOR_FIELDS` 未加新键：它只用于提示缺失字段，加入会让未写这两项的现有配置多出警告 |
+| 3.1 | `pytest tests/test_tool_timeout.py tests/test_tools_read_characterization.py -q`；`pytest tests/ -q` | 全量 217 passed（含指定文件） | 实现前 5 个失败（无超时、无 `get_timeout`）。bash 总超时 = 命令超时 + 10 秒；`llm_generate` 声明 300 秒（60 秒 × 4 次尝试另加余量）；`tavily_search` 120 秒；其余用 `tools.default_timeout`（30 秒）。同步实现的工具不受超时约束。"bash 命令运行 40 秒不被截断"的场景以超时取值的断言代替，没有实际运行 40 秒 |
 
 ## 规格一致性
 

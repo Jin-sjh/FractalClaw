@@ -61,7 +61,7 @@
 
 ## 3. 工具（tool-contract、access-control）
 
-- [ ] 3.1 统一超时
+- [x] 3.1 统一超时
   - Files: `src/fractalclaw/tools/base.py`、`src/fractalclaw/tools/manager.py`、`src/fractalclaw/tools/builtin/bash.py`、`src/fractalclaw/tools/builtin/llm_generate.py`、`src/fractalclaw/tools/builtin/tavily_search.py`、`tests/test_tool_timeout.py`（新增）
   - Steps: 先写测试，覆盖 `tool-contract` 规格的全部场景（补记现有行为的两个场景、假工具超时、未声明超时、bash 命令超时不被截断、内置工具都有超时）。再实现：`BaseTool` 新增可选的类属性 `timeout`；`ToolManager.execute` 用 `asyncio.wait_for` 包住执行，超时值取工具声明，否则取 `ToolConfig.default_timeout`（工厂已从 `tools.default_timeout` 读入 30 秒）；超时时状态为 `TIMEOUT`，结果为说明超时秒数的错误结果。`bash` 的有效超时为本次参数中的命令超时加 10 秒余量；`llm_generate` 声明不短于其模型超时乘以重试次数加一；`tavily_search` 声明 120 秒；其余内置工具用默认值。
   - Verify: `pytest tests/test_tool_timeout.py tests/test_tools_read_characterization.py -q`

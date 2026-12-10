@@ -96,6 +96,8 @@ class BaseTool(ABC):
     category: ClassVar[str] = "general"
     tags: ClassVar[list[str]] = []
     version: ClassVar[str] = "1.0.0"
+    timeout: ClassVar[Optional[float]] = None
+    """声明的超时（秒）。None 表示使用工具管理器的默认超时。"""
 
     @abstractmethod
     async def execute(self, params: ToolParameters, ctx: "ToolContext") -> ToolResult:
@@ -109,6 +111,10 @@ class BaseTool(ABC):
             ToolResult with title, output, and metadata
         """
         pass
+
+    def get_timeout(self, params: Optional[ToolParameters]) -> Optional[float]:
+        """本次调用的超时（秒）。默认返回声明的 timeout；参数会影响超时的工具可以覆盖。"""
+        return self.timeout
 
     def to_schema(self) -> dict[str, Any]:
         """Convert tool definition to OpenAI function calling format."""
