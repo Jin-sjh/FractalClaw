@@ -228,3 +228,65 @@ class TestContentStore:
         scheduler, task_id = _scheduler(tmp_path, agent, trace={"store_content": False})
         await scheduler.execute_task(task_id)
         assert not (tmp_path / ".monitor" / task_id / "content").exists()
+
+
+# ---- 配置快照与运行结束事件（任务 5.4）
+
+
+class TestSnapshotAndRunFinished:
+    async def test_config_snapshot(self, tmp_path, monkeypatch):
+        from tests.test_run_lifecycle import _scheduler
+
+        secret = "sk-snapshot-secret-0123456789"
+        monkeypatch.setenv("OPENAI_API_KEY", secret)
+        agent, _ = make_root([text("done")])
+        agent.llm.config.api_key = "literal-key-not-in-env-123"
+        scheduler, task_id = _scheduler(
+            tmp_path, agent,
+            settings={"llm": {"api_key": secret, "model": "m"}, "behavior": {"max_iterations": 5}},
+            budget={"max_tokens": 5000},
+        )
+        await scheduler.execute_task(task_id)
+
+        snapshot_file = tmp_path / ".monitor" / task_id / "config_snapshot.json"
+        raw = snapshot_file.read_text(encoding="utf-8")
+        snapshot = json.loads(raw)
+        assert snapshot["model"] == "m"
+        assert snapshot["llm"]["model"] == "m"
+        assert snapshot["limits"]["max_tokens"] == 5000
+        assert snapshot["settings"]["behavior"]["max_iterations"] == 5
+        assert snapshot["root_agent"]["name"] == agent.config.name
+        assert secret not in raw
+        assert "literal-key-not-in-env-123" not in raw
+
+    async def test_run_finished_is_last_event(self, tmp_path):
+        from tests.test_run_lifecycle import _scheduler
+
+        agent, _ = make_root([text("done", usage={"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10})])
+        scheduler, task_id = _scheduler(tmp_path, agent)
+        await scheduler.execute_task(task_id)
+
+        events = EventCollector(tmp_path).read_events(task_id)
+        last = events[-1]
+        assert last.event_type is EventType.RUN_FINISHED
+        assert last.task_id == task_id
+        assert last.metadata["run_status"] == "completed"
+        assert last.metadata["totals"]["calls"] == 1
+        assert last.metadata["totals"]["input_tokens"] == 7
+
+    async def test_run_finished_on_exception(self, tmp_path):
+        from tests.test_run_lifecycle import _scheduler
+
+        agent, _ = make_root([text("done")])
+
+        async def broken_run(context):
+            raise RuntimeError("scheduler-level failure")
+
+        agent.run = broken_run
+        scheduler, task_id = _scheduler(tmp_path, agent)
+        with pytest.raises(RuntimeError):
+            await scheduler.execute_task(task_id)
+
+        events = EventCollector(tmp_path).read_events(task_id)
+        assert events[-1].event_type is EventType.RUN_FINISHED
+        assert events[-1].metadata["run_status"] == "failed"

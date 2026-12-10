@@ -211,6 +211,7 @@ class FractalClawApp:
             workspace_root=str(self.config_path / "workspace"),
             budget=self._load_global_settings().get("budget") or {},
             trace=self._load_global_settings().get("trace") or {},
+            settings=self._load_global_settings(),
             models_config_path=str(self.config_path / "configs" / "models.yaml"),
         )
         self.scheduler = Scheduler(scheduler_config)

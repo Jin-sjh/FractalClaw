@@ -78,6 +78,40 @@ class TaskProject:
         )
 
 
+def _to_jsonable(value: Any) -> Any:
+    """把配置对象（dataclass、枚举、路径等）转成可写入 JSON 的结构。"""
+    from dataclasses import fields as dataclass_fields, is_dataclass
+    from enum import Enum
+
+    if is_dataclass(value) and not isinstance(value, type):
+        return {f.name: _to_jsonable(getattr(value, f.name)) for f in dataclass_fields(value)}
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, Path):
+        return str(value)
+    if isinstance(value, dict):
+        return {str(k): _to_jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple, set)):
+        return [_to_jsonable(v) for v in value]
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return repr(value)
+
+
+def _mask_secret_fields(value: Any) -> Any:
+    """名称像密钥的字段，其字符串值替换为占位符（不在环境变量中的密钥也能遮住）。"""
+    from fractalclaw.common.redact import PLACEHOLDER, is_secret_name
+
+    if isinstance(value, dict):
+        return {
+            k: PLACEHOLDER if is_secret_name(k) and isinstance(v, str) and v else _mask_secret_fields(v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [_mask_secret_fields(v) for v in value]
+    return value
+
+
 @dataclass
 class SchedulerConfig:
     workspace_root: str = ""
@@ -91,6 +125,8 @@ class SchedulerConfig:
     models_config_path: str = ""
     # settings.yaml 的 trace 段：store_content（默认 True）
     trace: dict[str, Any] = field(default_factory=dict)
+    # 生效的全局设置（settings.yaml 的内容），只用于写配置快照
+    settings: dict[str, Any] = field(default_factory=dict)
 
 
 class Scheduler:
@@ -143,6 +179,61 @@ class Scheduler:
                 if key:
                     prices[str(key)] = price
         return prices
+
+    def _write_config_snapshot(self, run_context: RunContext, agent: Agent) -> None:
+        """把生效的设置、根节点配置、模型标识和上限脱敏后写入追踪目录。失败时计入追踪写入失败。"""
+        if not run_context.trace_dir:
+            return
+        from fractalclaw.common.redact import redact
+
+        # 以根节点实际使用的模型引擎为准；配置中的 llm_config 可能为空
+        engine = getattr(agent, "llm", None)
+        llm_config = getattr(engine, "config", None) or getattr(agent.config, "llm_config", None)
+        snapshot = {
+            "run_id": run_context.run_id,
+            "created_at": datetime.now().isoformat(),
+            "model": getattr(llm_config, "model", None),
+            "llm": llm_config,
+            "limits": run_context.limits.to_dict(),
+            "store_content": run_context.store_content,
+            "settings": self.config.settings,
+            "root_agent": agent.config,
+        }
+        try:
+            trace_dir = Path(run_context.trace_dir)
+            trace_dir.mkdir(parents=True, exist_ok=True)
+            data = redact(_mask_secret_fields(_to_jsonable(snapshot)))
+            (trace_dir / "config_snapshot.json").write_text(
+                json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+            )
+        except Exception:
+            run_context.trace_failures += 1
+
+    def _emit_run_finished(
+        self,
+        event_collector: EventCollector,
+        task_id: str,
+        run_context: RunContext,
+        run_status: str,
+    ) -> None:
+        """运行结束事件：结束状态和整棵树的用量合计。"""
+        event_collector.emit(
+            FractalEvent(
+                event_type=EventType.RUN_FINISHED,
+                task_id=task_id,
+                success=run_status == "completed",
+                message=f"Run finished: {run_status}",
+                metadata={
+                    "run_status": run_status,
+                    "totals": run_context.ledger.totals().to_dict(),
+                    "elapsed": run_context.ledger.elapsed(),
+                    "nodes": {
+                        node_id: usage.to_dict()
+                        for node_id, usage in run_context.ledger.nodes().items()
+                    },
+                },
+            )
+        )
 
     def set_agent_factory(self, agent_factory: "AgentFactory") -> None:
         self._agent_factory = agent_factory
@@ -518,6 +609,8 @@ class Scheduler:
             store_content=bool((self.config.trace or {}).get("store_content", True)),
         )
         self._run_contexts[task_id] = run_context
+        self._write_config_snapshot(run_context, agent)
+        run_status = "failed"
 
         context = AgentContext(
             task=task.instruction,
@@ -532,7 +625,9 @@ class Scheduler:
 
         try:
             result = await agent.run(context)
-            run_status = result.metadata.get("run_status")
+            run_status = result.metadata.get("run_status") or (
+                "completed" if result.success else "failed"
+            )
 
             if run_status == "cancelled":
                 self.update_task_status(
@@ -600,6 +695,7 @@ class Scheduler:
             if task_id in self._agents:
                 del self._agents[task_id]
             self._run_contexts.pop(task_id, None)
+            self._emit_run_finished(event_collector, task_id, run_context, run_status)
             event_collector.stop()
 
     def _save_execution_result(self, task: TaskProject, result: AgentResult) -> None:

@@ -121,7 +121,7 @@
   - Steps: 先写测试，覆盖 `execution-trace` 规格"完整内容单独存放并脱敏"的两个场景。再实现：每个步骤的完整内容经 `common.redact` 脱敏后写入 `<workspace_root>/.monitor/<task_id>/content/<span_id>.json`，事件的 `content_ref` 指向它；`trace.store_content` 为假时不写。没有工作区根时不写内容。
   - Verify: `pytest tests/test_trace.py -q`
   - Depends on: 1.4、5.2
-- [ ] 5.4 配置快照与运行结束事件
+- [x] 5.4 配置快照与运行结束事件
   - Files: `src/fractalclaw/scheduler/scheduler.py`、`tests/test_trace.py`
   - Steps: 先写测试，覆盖 `execution-trace` 规格"配置快照"和"运行结束事件"的场景。再实现：`execute_task` 开始时把生效的设置、根节点配置、模型标识和上限脱敏后写入追踪目录；结束时（含异常路径）发出 `run_finished` 事件，带结束状态和账本合计。
   - Verify: `pytest tests/test_trace.py -q`

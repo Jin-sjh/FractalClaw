@@ -30,6 +30,7 @@
 | 5.1 | `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`；`pytest tests/ -q` | 17 passed；265 passed | 实现前 4 个全部失败。`test_monitor_events_characterization.py` 未改动。另让 `read_events` 忽略不认识的字段，较新的事件文件在旧读取方上也不会整行丢弃 |
 | 5.2 | `pytest tests/test_trace.py -q`；`pytest tests/ -q` | 10 passed；271 passed | 实现前 6 个失败。新增事件和工具事件都带 `task_id`（取运行标识）和 `span_id`；工具的调用与结果两条事件共用一个步骤标识，结果事件补上耗时和状态。`llm_call` 事件的元数据不含完整消息，完整内容留给 5.3 的内容存储。成本未知时 `cost` 为空、`cost_known` 为假 |
 | 5.3 | `pytest tests/test_trace.py -q`；`pytest tests/ -q` | 17 passed；276 passed | 实现前 2 个失败（“没有追踪目录”的测试实现前已通过）。`RunContext` 新增 `trace_dir`、`store_content`、`trace_failures`；`Scheduler` 把追踪目录设为 `<workspace_root>/.monitor/<task_id>`，`trace.store_content` 经 `SchedulerConfig.trace` 从 settings.yaml 传入。内容写入失败计入 `trace_failures`，供 5.5 使用。另修复 4.2 的计时不稳：命令超时测试的 2 秒在负载下不够 Python 启动（pid 文件未写出），改为 6 秒，连跑 3 次通过；4.4 记录的那次偶发失败应是同一原因 |
+| 5.4 | `pytest tests/test_trace.py -q`；`pytest tests/ -q` | 18 passed；279 passed | 实现前 3 个全部失败。快照写在 `<trace_dir>/config_snapshot.json`，含生效设置（`SchedulerConfig.settings`，`entry/main.py` 传入 settings.yaml 内容）、根节点配置、根节点实际使用的模型引擎配置、模型标识和上限。脱敏两层：环境变量中的密钥值替换，名称像密钥的字段的字符串值也替换（数值字段如 `max_tokens` 不受影响）。`run_finished` 在 `finally` 中发出，异常路径状态为 failed，带合计、各节点用量和已用时长 |
 
 ## 规格一致性
 
