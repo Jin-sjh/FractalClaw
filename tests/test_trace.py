@@ -58,3 +58,106 @@ class TestEventModel:
         (monitor / "t1_events.jsonl").write_text(json.dumps(line) + "\n", encoding="utf-8")
         events = EventCollector(tmp_path).read_events("t1")
         assert [e.event_type for e in events] == [EventType.AUDIT]
+
+
+# ---- 模型调用、工具调用和审计的事件（任务 5.2）
+
+import pytest
+
+from fractalclaw.agent.base import AgentContext
+from fractalclaw.common.run_context import RunContext
+from fractalclaw.monitor.events import set_event_collector
+
+from tests.fakes import make_fake_tool, text, tool_call
+from tests.test_run_lifecycle import make_root
+
+
+@pytest.fixture
+def collector(tmp_path):
+    c = EventCollector(tmp_path)
+    c.set_task("t1")
+    set_event_collector(c)
+    yield c
+    set_event_collector(None)
+
+
+def _events(collector, event_type):
+    collector.stop()
+    return [e for e in collector.read_events("t1") if e.event_type is event_type]
+
+
+class TestSpans:
+    async def test_child_tool_call_traces_to_root(self, collector):
+        run = RunContext(run_id="t1")
+        root, _ = make_root([text("unused")], name="Root")
+        child, _ = make_root([tool_call("fake", {"value": "1"}), text("done")] + [text("ok")] * 3, name="Child")
+        root.add_child(child)
+
+        await child.run(AgentContext(task="c", parent_id=root.id, depth=1, metadata={"run_context": run}))
+
+        called = _events(collector, EventType.TOOL_CALLED)
+        results = [e for e in collector.read_events("t1") if e.event_type is EventType.TOOL_RESULT]
+        assert len(called) == 1 and len(results) == 1
+        assert called[0].agent_id == child.id
+        assert called[0].parent_agent_id == root.id
+        assert called[0].task_id == "t1"
+        assert called[0].span_id and called[0].span_id == results[0].span_id
+
+    async def test_span_ids_are_unique(self, collector):
+        agent, _ = make_root([tool_call("fake", {"value": "1"}), tool_call("fake", {"value": "2"}), text("done")] + [text("ok")] * 3)
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+        events = [e for e in _events(collector, EventType.TOOL_CALLED)]
+        llm = [e for e in collector.read_events("t1") if e.event_type is EventType.LLM_CALL]
+        spans = [e.span_id for e in events + llm]
+        assert len(spans) == len(set(spans)) >= 5
+
+
+class TestLLMCallEvents:
+    async def test_usage_recorded(self, collector):
+        agent, _ = make_root([text("hi", usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120})])
+        run = RunContext(run_id="t1", prices={"m": (0.01, 0.03)})
+        await agent.run(AgentContext(task="t", metadata={"run_context": run}))
+
+        [event] = _events(collector, EventType.LLM_CALL)
+        assert event.agent_id == agent.id
+        assert event.span_id
+        assert event.success is True
+        meta = event.metadata
+        assert meta["model"] == "m"
+        assert meta["input_tokens"] == 100 and meta["output_tokens"] == 20
+        assert meta["cost"] == pytest.approx(0.0016)
+        assert meta["cost_known"] is True
+        assert meta["duration"] is not None
+        assert "messages" not in meta
+
+    async def test_unknown_price(self, collector):
+        agent, _ = make_root([text("hi")])
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+        [event] = _events(collector, EventType.LLM_CALL)
+        assert event.metadata["cost"] is None
+        assert event.metadata["cost_known"] is False
+
+    async def test_failed_call(self, collector):
+        agent, _ = make_root([RuntimeError("401 unauthorized")])
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+        [event] = _events(collector, EventType.LLM_CALL)
+        assert event.success is False
+        assert event.metadata["error_type"] == "auth_error"
+
+
+class TestAuditEvents:
+    async def test_path_audit_emitted(self, collector, tmp_path):
+        outside = tmp_path / "outside.txt"
+        outside.write_text("x", encoding="utf-8")
+        from fractalclaw.tools.builtin import ReadTool
+
+        workspace = tmp_path / "ws"
+        workspace.mkdir()
+        agent, _ = make_root([tool_call("read", {"file_path": str(outside)}), text("done")] + [text("ok")] * 3, tools=[ReadTool()])
+        agent._tools._workspace_path = str(workspace)
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+
+        audits = _events(collector, EventType.AUDIT)
+        assert [a.metadata["kind"] for a in audits] == ["path_outside_workspace"]
+        assert audits[0].agent_id == agent.id
+        assert audits[0].tool_name == "read"

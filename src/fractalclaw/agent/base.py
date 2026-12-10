@@ -1315,9 +1315,12 @@ Respond with ONLY this JSON (no markdown fences):
                     self._llm.add_tool_result(call_id, name, call.error or "")
                     continue
 
+            span_id = self._new_span_id()
             emit_agent_event(
                 EventType.TOOL_CALLED,
                 self,
+                task_id=self._trace_task_id(),
+                span_id=span_id,
                 tool_name=name,
                 message=f"Tool called: {name}",
                 metadata={"tool_args": args, "call_id": call_id},
@@ -1346,11 +1349,15 @@ Respond with ONLY this JSON (no markdown fences):
             emit_agent_event(
                 EventType.TOOL_RESULT,
                 self,
+                task_id=self._trace_task_id(),
+                span_id=span_id,
                 tool_name=name,
                 message=f"Tool result: {name}",
                 metadata={
                     "success": result.success if hasattr(result, "success") else True,
                     "result_preview": str(result.result)[:200] if result.result else "",
+                    "duration": result.execution_time,
+                    "status": result.status.value,
                 },
             )
 
@@ -1663,7 +1670,53 @@ If needs_subagents is false, set "agents" to [].
         self._run_context = run_context
         self._llm.set_run_context(run_context, self._id)
         self._tools.set_run_context(run_context, self._id)
+        self._llm.set_callbacks(on_call=self._on_llm_call)
+        self._tools.set_audit_callback(self._on_audit)
         return run_context
+
+    @staticmethod
+    def _new_span_id() -> str:
+        """步骤标识：一次模型调用或一次工具调用。"""
+        return f"span_{uuid.uuid4().hex[:12]}"
+
+    def _trace_task_id(self) -> Optional[str]:
+        return self._run_context.run_id if self._run_context is not None else None
+
+    def _on_llm_call(self, info: dict[str, Any]) -> None:
+        """模型调用结束：发出 llm_call 事件，带用量、成本和耗时。完整内容由内容存储另行保存。"""
+        span_id = self._new_span_id()
+        cost = info.get("cost")
+        emit_agent_event(
+            EventType.LLM_CALL,
+            self,
+            task_id=self._trace_task_id(),
+            span_id=span_id,
+            success=info.get("success"),
+            message=f"LLM call: {info.get('model')}",
+            metadata={
+                "model": info.get("model"),
+                "input_tokens": info.get("input_tokens"),
+                "output_tokens": info.get("output_tokens"),
+                "cost": cost,
+                "cost_known": cost is not None,
+                "duration": info.get("duration"),
+                "streamed": info.get("streamed"),
+                "usage_estimated": info.get("usage_estimated"),
+                "error_type": info.get("error_type"),
+                "error": info.get("error"),
+            },
+        )
+
+    def _on_audit(self, info: dict[str, Any]) -> None:
+        """工具上报的审计信息（越界访问、密钥继承）以 audit 事件发出。"""
+        emit_agent_event(
+            EventType.AUDIT,
+            self,
+            task_id=self._trace_task_id(),
+            tool_name=info.get("tool"),
+            message=f"Audit: {info.get('kind')}",
+            metadata=dict(info),
+        )
 
     def _checkpoint(self) -> None:
         """检查点：已取消或已超出预算时抛出停止异常。"""

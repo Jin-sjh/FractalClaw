@@ -111,7 +111,7 @@
   - Files: `src/fractalclaw/monitor/events.py`、`tests/test_trace.py`（新增）
   - Steps: 先写测试：新增事件类型 `llm_call`、`run_finished`、`fallback`、`audit`；`FractalEvent` 新增可选字段 `span_id`、`content_ref`；含新字段的事件文件能被 `read_events` 读回，缺少新字段的旧事件行也能读回；`tests/test_monitor_events_characterization.py` 不改动并通过。再实现。
   - Verify: `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`
-- [ ] 5.2 模型调用、工具调用和审计的事件
+- [x] 5.2 模型调用、工具调用和审计的事件
   - Files: `src/fractalclaw/agent/base.py`（接 `on_call` 和审计回调、工具事件带 `span_id`）、`tests/test_trace.py`
   - Steps: 先写测试，覆盖 `execution-trace` 规格"三级跨度"和"每次模型调用都有用量记录"的全部场景，以及审计信息以 `audit` 事件发出。再实现：Agent 在设置运行上下文时把 `LLMEngine` 的 `on_call` 和 `ToolManager` 的审计回调接到事件发送；每次模型调用和工具调用生成步骤标识；成本按运行上下文的价格表计算，未知时为空并标明。
   - Verify: `pytest tests/test_trace.py -q`
