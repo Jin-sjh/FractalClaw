@@ -76,7 +76,7 @@
 | 11 审计 | `test_access_audit.py::TestPathAudit` 全部、`TestSecretInheritanceAudit` 全部；`test_trace.py::TestAuditEvents::test_path_audit_emitted` | 通过 |
 | 12 六处兜底 | `test_fallback_events.py` 的 7 个测试（配置生成兜底有两个触发点） | 通过 |
 | 13 论文对照 | `research/papers-diff.md`（人工验收，CP0 汇报） | 已产出，待 CP0 确认 |
-| 14 真实模型端到端 | 任务 10.1，需要用户选定模型并同意费用；另见范围外问题 I-001（当前环境下真实提供方无法构造） | 未进行 |
+| 14 真实模型端到端 | 任务 10.1，需要用户选定模型并同意费用；范围外问题 I-001（真实提供方无法构造）已于 acae21f 修复 | 未进行 |
 | 15 回归 | `pytest tests/ -q` 294 passed；基线 147 个测试按节点标识逐一比对全部存在（`git archive 6265d0c tests` 后 `--collect-only` 对照）；`ruff check .` 1046 个（基线 1105）；`mypy src/fractalclaw` 375 个（基线 379） | 通过 |
 
 ## 未覆盖的范围
@@ -90,4 +90,4 @@
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
 
-本任务记下的范围外问题：I-001（`OpenAICompatibleProvider` 在当前环境中构造失败），见 `.viberigor/issues.md`
+本任务记下的范围外问题：I-001（`OpenAICompatibleProvider` 在当前环境中构造失败），已于 acae21f 修复，见 `.viberigor/issues.md`
