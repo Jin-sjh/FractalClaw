@@ -12,6 +12,7 @@
 |---|---|---|---|
 | 1.1 | `pytest tests/test_fakes.py -q`；`pytest tests/ -q` | 4 passed；151 passed | 测试替身自身的冒烟测试 |
 | 1.2 | `pytest tests/test_run_context.py -q`；`pytest tests/ -q` | 15 passed；166 passed | 实现前测试因模块不存在收集失败；依赖检查改为静态分析 import，因包根 `fractalclaw/__init__.py` 会导入全部子包 |
+| 1.3 | `pytest tests/test_paths.py -q`；`pytest tests/ -q` | 9 passed；175 passed | 实现前测试因模块不存在收集失败；Windows 无权创建符号链接时改用目录联接验证符号链接场景 |
 
 ## 规格一致性
 

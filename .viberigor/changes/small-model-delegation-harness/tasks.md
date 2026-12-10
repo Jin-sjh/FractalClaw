@@ -22,7 +22,7 @@
   - Files: `src/fractalclaw/common/run_context.py`（新增）、`src/fractalclaw/common/__init__.py`、`tests/test_run_context.py`（新增）
   - Steps: 先写测试：账本按节点累计调用次数、token、成本（成本未知时单独计数，不当作 0）并给出合计；未设上限时 `check()` 永不抛出；设了 token、成本、时长任一上限且已超过时 `check()` 抛出 `BudgetExceeded`，异常带超出项和当时用量；取消令牌 `cancel()` 后 `check()` 抛出 `RunCancelled`，同时 `is_cancelled()` 为真；"本运行只记一次"的审计项登记接口第二次返回假。再实现。
   - Verify: `pytest tests/test_run_context.py -q`；`python -c "import fractalclaw.common.run_context"` 不导入 `fractalclaw` 的其他子包（测试中检查 `sys.modules`）
-- [ ] 1.3 路径判定函数
+- [x] 1.3 路径判定函数
   - Files: `src/fractalclaw/common/paths.py`（新增）、`tests/test_paths.py`（新增）
   - Steps: 先写测试，覆盖 `access-control` 规格中"单一的路径判定"的三个场景，另加：工作区自身、相对路径、绝对路径在工作区内。符号链接的场景在 Windows 上创建链接失败时跳过并注明原因。再实现：返回规范化的绝对路径和是否在工作区内，用解析后的路径做比较，不用字符串前缀。
   - Verify: `pytest tests/test_paths.py -q`
