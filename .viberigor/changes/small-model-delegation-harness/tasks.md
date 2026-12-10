@@ -166,7 +166,7 @@
   - Steps: 先写测试，覆盖 `experiment-harness` 规格"任务集"：合法任务集的加载、缺少验收条件时报错并含任务标识、两种验收条件（文件存在且内容匹配、命令退出码为 0）在临时目录上的判定、开发集与留出集的筛选。再实现，任务集用 YAML。
   - Verify: `pytest tests/test_experiments.py -q`
   - Depends on: 1.1
-- [ ] 8.2 对照组与批量运行器
+- [x] 8.2 对照组与批量运行器
   - Files: `experiments/harness/groups.py`、`experiments/harness/runner.py`（新增）、`experiments/groups.yaml`（新增）、`tests/test_experiments.py`
   - Steps: 先写测试，覆盖 `experiment-harness` 规格"对照组""成功只由验收条件判定"的场景，以及"批量运行与指标汇总"中单个任务出错的场景，用脚本化模型。再实现：组配置指定模型、是否允许委派（不允许时把 `planning.max_depth` 设为 0，根节点直接自己执行）、硬上限；实验默认上限写在 `groups.yaml`；运行器为每个任务建独立的工作区根，通过 `Scheduler` 执行，结束后按验收条件判定成败，记录运行标识。
   - Verify: `pytest tests/test_experiments.py -q`

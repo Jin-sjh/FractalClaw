@@ -109,3 +109,176 @@ class TestChecks:
     def test_missing_workdir_fails(self, tmp_path):
         task = self._task(tmp_path).tasks[0]
         assert not evaluate_task(task, tmp_path / "does-not-exist").passed
+
+
+# ---- 对照组与批量运行器（任务 8.2）
+
+import json
+from pathlib import Path
+
+from experiments.harness.groups import GroupConfig, apply_group, load_groups
+from experiments.harness.runner import ExperimentRunner
+from experiments.harness.taskset import ExperimentTask, Check
+
+from fractalclaw.agent.base import BaseAgent
+from fractalclaw.llm.engine import LLMConfig, LLMEngine
+from fractalclaw.memory.manager import MemoryManager
+from fractalclaw.memory.models import MemoryConfig
+from fractalclaw.tools.builtin import WriteTool
+from fractalclaw.tools.manager import ToolManager
+
+from tests.fakes import ScriptedProvider, text, tool_call
+
+GROUPS = """
+models:
+  strong: strong-model
+  small: small-model
+defaults:
+  budget:
+    max_tokens: 50000
+    max_seconds: 600
+groups:
+  A:
+    description: 强模型单独完成
+    model_role: strong
+    allow_delegation: false
+  B:
+    description: 小模型单独完成
+    model_role: small
+    allow_delegation: false
+    budget:
+      max_tokens: 1000
+  L:
+    description: 现有规划方式加强模型
+    model_role: strong
+    allow_delegation: true
+"""
+
+
+def _groups(tmp_path):
+    return load_groups(_write(tmp_path, GROUPS, "groups.yaml"))
+
+
+class TestGroups:
+    def test_load_and_resolve(self, tmp_path):
+        groups = _groups(tmp_path)
+        assert set(groups.groups) == {"A", "B", "L"}
+        a = groups.groups["A"]
+        assert a.model == "strong-model"
+        assert a.allow_delegation is False
+        assert groups.groups["L"].allow_delegation is True
+
+    def test_default_budget_and_override(self, tmp_path):
+        groups = _groups(tmp_path)
+        assert groups.groups["A"].budget == {"max_tokens": 50000, "max_seconds": 600}
+        assert groups.groups["B"].budget == {"max_tokens": 1000, "max_seconds": 600}
+
+    def test_apply_group(self, tmp_path):
+        from fractalclaw.agent.base import AgentConfig, AgentRole
+
+        groups = _groups(tmp_path)
+        base = AgentConfig(name="root", role=AgentRole.ROOT)
+        a = apply_group(base, groups.groups["A"])
+        assert a.plan_config.max_depth == 0
+        assert a.llm_config.model == "strong-model"
+        l = apply_group(base, groups.groups["L"])
+        assert l.plan_config.max_depth > 0
+
+    def test_shipped_groups_have_limits(self):
+        groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
+        assert list(groups.groups) == ["A", "B", "L"]
+        assert [g.allow_delegation for g in groups.groups.values()] == [False, False, True]
+        for group in groups.groups.values():
+            assert group.budget.get("max_tokens") and group.budget.get("max_seconds")
+
+    def test_unknown_model_role_errors(self, tmp_path):
+        body = "groups:\n  X:\n    model_role: huge\n"
+        with pytest.raises(ValueError, match="X"):
+            load_groups(_write(tmp_path, body, "g.yaml"))
+
+
+class ScriptedBuilder:
+    """按任务标识取脚本，构造用脚本化模型和真实 write 工具的根节点。"""
+
+    def __init__(self, scripts, fail_for=()):
+        self.scripts = scripts
+        self.fail_for = set(fail_for)
+        self.agents = {}
+
+    def __call__(self, group, task, config):
+        if task.id in self.fail_for:
+            raise RuntimeError(f"builder exploded for {task.id}")
+        cfg = apply_group(config, group)
+        cfg.enable_reflection = False
+        provider = ScriptedProvider(list(self.scripts[task.id]))
+        engine = LLMEngine(LLMConfig(model=group.model, stream=False, max_retries=0), provider=provider)
+        tools = ToolManager()
+        tools.register_tool(WriteTool())
+        memory = MemoryManager(MemoryConfig(enable_persistence=False, enable_session_save=False, enable_daily_log=False))
+        agent = BaseAgent(cfg, llm_engine=engine, memory_manager=memory, tool_manager=tools)
+        self.agents[(group.name, task.id)] = agent
+        return agent
+
+
+def _task(task_id, path="hello.py", pattern="def hello"):
+    return ExperimentTask(id=task_id, text=f"create {path}", split="dev", checks=[Check(kind="file", path=path, pattern=pattern)])
+
+
+def _writes(path="hello.py", content="def hello():\n    return 'hi'\n"):
+    usage = {"prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60}
+    return [tool_call("write", {"file_path": path, "content": content}, usage=usage), text("done", usage=usage)] + [text("ok")] * 3
+
+
+class TestRunner:
+    async def test_no_delegation_group_self_executes(self, tmp_path):
+        builder = ScriptedBuilder({"t1": _writes()})
+        runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
+        [result] = await runner.run([_task("t1")], ["A"])
+
+        agent = builder.agents[("A", "t1")]
+        assert agent.tree.children == []
+        assert result.success is True
+        assert result.run_id
+
+    async def test_default_budget_in_snapshot(self, tmp_path):
+        builder = ScriptedBuilder({"t1": _writes()})
+        runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
+        [result] = await runner.run([_task("t1")], ["A"])
+
+        snapshot = json.loads((Path(result.workspace_root) / ".monitor" / result.run_id / "config_snapshot.json").read_text(encoding="utf-8"))
+        assert snapshot["limits"]["max_tokens"] == 50000
+        assert snapshot["limits"]["max_seconds"] == 600
+        assert snapshot["settings"]["experiment"]["group"] == "A"
+
+    async def test_agent_claims_success_but_checks_fail(self, tmp_path):
+        builder = ScriptedBuilder({"t1": [text("I created hello.py, all done.")] + [text("ok")] * 3})
+        runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
+        [result] = await runner.run([_task("t1")], ["A"])
+
+        assert result.agent_success is True
+        assert result.success is False
+        assert result.checks[0]["passed"] is False
+
+    async def test_one_task_error_does_not_stop_batch(self, tmp_path):
+        builder = ScriptedBuilder({"t1": _writes(), "t3": _writes()}, fail_for={"t2"})
+        runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
+        results = await runner.run([_task("t1"), _task("t2"), _task("t3")], ["A"])
+
+        by_id = {r.task_id: r for r in results}
+        assert [r.task_id for r in results] == ["t1", "t2", "t3"]
+        assert by_id["t2"].success is False
+        assert "builder exploded" in by_id["t2"].error
+        assert by_id["t1"].success and by_id["t3"].success
+
+    async def test_budget_exceeded_counts_as_failure(self, tmp_path):
+        heavy = {"prompt_tokens": 500, "completion_tokens": 100, "total_tokens": 600}
+        script = [tool_call("write", {"file_path": "hello.py", "content": "def hello(): pass\n"}, usage=heavy)] + [
+            tool_call("write", {"file_path": f"x{i}.py", "content": "x"}, usage=heavy) for i in range(5)
+        ]
+        builder = ScriptedBuilder({"t1": script})
+        runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
+        [result] = await runner.run([_task("t1")], ["B"])
+
+        assert result.run_status == "budget_exceeded"
+        assert result.success is False
+        assert result.checks[0]["passed"] is True
