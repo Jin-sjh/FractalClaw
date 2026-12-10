@@ -34,6 +34,9 @@ from typing import Any
 import pytest
 import yaml
 
+# fixtures/ 下是测试数据（如基线任务集的参考产物，其中含有它自己的测试文件），不作为本套件的测试收集
+collect_ignore_glob = ["fixtures/*"]
+
 
 # ---------------------------------------------------------------------------
 # Path & environment bootstrap (must run at import time, before any test

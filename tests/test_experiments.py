@@ -1,11 +1,30 @@
 """实验层（experiment-harness 规格）。"""
 
+import json
+import shutil
 import sys
 import textwrap
+from pathlib import Path
 
 import pytest
 
-from experiments.harness.taskset import TaskSetError, evaluate_task, load_taskset
+from experiments.harness.groups import apply_group, load_groups
+from experiments.harness.metrics import format_table, summarize_groups
+from experiments.harness.runner import ExperimentRunner
+from experiments.harness.taskset import (
+    Check,
+    ExperimentTask,
+    TaskSetError,
+    evaluate_task,
+    load_taskset,
+)
+from fractalclaw.agent.base import BaseAgent
+from fractalclaw.llm.engine import LLMConfig, LLMEngine
+from fractalclaw.memory.manager import MemoryManager
+from fractalclaw.memory.models import MemoryConfig
+from fractalclaw.tools.builtin import WriteTool
+from fractalclaw.tools.manager import ToolManager
+from tests.fakes import ScriptedProvider, text, tool_call
 
 
 def _write(tmp_path, body, name="tasks.yaml"):
@@ -62,11 +81,17 @@ class TestTaskSetLoading:
     @pytest.mark.parametrize(
         "task_body,needle",
         [
-            ("- id: dup\n  split: dev\n  task: a\n  checks: [{file: a}]\n- id: dup\n  split: dev\n  task: b\n  checks: [{file: b}]", "dup"),
+            (
+                "- id: dup\n  split: dev\n  task: a\n  checks: [{file: a}]\n- id: dup\n  split: dev\n  task: b\n  checks: [{file: b}]",
+                "dup",
+            ),
             ("- id: bad-split\n  split: train\n  task: a\n  checks: [{file: a}]", "bad-split"),
             ("- id: no-text\n  split: dev\n  checks: [{file: a}]", "no-text"),
             ("- id: bad-check\n  split: dev\n  task: a\n  checks: [{foo: a}]", "bad-check"),
-            ("- id: bad-regex\n  split: dev\n  task: a\n  checks: [{file: a, pattern: '('}]", "bad-regex"),
+            (
+                "- id: bad-regex\n  split: dev\n  task: a\n  checks: [{file: a, pattern: '('}]",
+                "bad-regex",
+            ),
             ("- split: dev\n  task: a\n  checks: [{file: a}]", "#1"),
         ],
     )
@@ -78,7 +103,9 @@ class TestTaskSetLoading:
 
 class TestChecks:
     def _task(self, tmp_path):
-        return load_taskset(_write(tmp_path, VALID.replace("{python}", sys.executable.replace("\\", "/"))))
+        return load_taskset(
+            _write(tmp_path, VALID.replace("{python}", sys.executable.replace("\\", "/")))
+        )
 
     def test_file_check(self, tmp_path):
         task = self._task(tmp_path).tasks[0]
@@ -112,22 +139,6 @@ class TestChecks:
 
 
 # ---- 对照组与批量运行器（任务 8.2）
-
-import json
-from pathlib import Path
-
-from experiments.harness.groups import GroupConfig, apply_group, load_groups
-from experiments.harness.runner import ExperimentRunner
-from experiments.harness.taskset import ExperimentTask, Check
-
-from fractalclaw.agent.base import BaseAgent
-from fractalclaw.llm.engine import LLMConfig, LLMEngine
-from fractalclaw.memory.manager import MemoryManager
-from fractalclaw.memory.models import MemoryConfig
-from fractalclaw.tools.builtin import WriteTool
-from fractalclaw.tools.manager import ToolManager
-
-from tests.fakes import ScriptedProvider, text, tool_call
 
 GROUPS = """
 models:
@@ -181,8 +192,8 @@ class TestGroups:
         a = apply_group(base, groups.groups["A"])
         assert a.plan_config.max_depth == 0
         assert a.llm_config.model == "strong-model"
-        l = apply_group(base, groups.groups["L"])
-        assert l.plan_config.max_depth > 0
+        legacy = apply_group(base, groups.groups["L"])
+        assert legacy.plan_config.max_depth > 0
 
     def test_shipped_groups_have_limits(self):
         groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
@@ -211,22 +222,36 @@ class ScriptedBuilder:
         cfg = apply_group(config, group)
         cfg.enable_reflection = False
         provider = ScriptedProvider(list(self.scripts[task.id]))
-        engine = LLMEngine(LLMConfig(model=group.model, stream=False, max_retries=0), provider=provider)
+        engine = LLMEngine(
+            LLMConfig(model=group.model, stream=False, max_retries=0), provider=provider
+        )
         tools = ToolManager()
         tools.register_tool(WriteTool())
-        memory = MemoryManager(MemoryConfig(enable_persistence=False, enable_session_save=False, enable_daily_log=False))
+        memory = MemoryManager(
+            MemoryConfig(
+                enable_persistence=False, enable_session_save=False, enable_daily_log=False
+            )
+        )
         agent = BaseAgent(cfg, llm_engine=engine, memory_manager=memory, tool_manager=tools)
         self.agents[(group.name, task.id)] = agent
         return agent
 
 
 def _task(task_id, path="hello.py", pattern="def hello"):
-    return ExperimentTask(id=task_id, text=f"create {path}", split="dev", checks=[Check(kind="file", path=path, pattern=pattern)])
+    return ExperimentTask(
+        id=task_id,
+        text=f"create {path}",
+        split="dev",
+        checks=[Check(kind="file", path=path, pattern=pattern)],
+    )
 
 
 def _writes(path="hello.py", content="def hello():\n    return 'hi'\n"):
     usage = {"prompt_tokens": 50, "completion_tokens": 10, "total_tokens": 60}
-    return [tool_call("write", {"file_path": path, "content": content}, usage=usage), text("done", usage=usage)] + [text("ok")] * 3
+    return [
+        tool_call("write", {"file_path": path, "content": content}, usage=usage),
+        text("done", usage=usage),
+    ] + [text("ok")] * 3
 
 
 class TestRunner:
@@ -245,13 +270,19 @@ class TestRunner:
         runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
         [result] = await runner.run([_task("t1")], ["A"])
 
-        snapshot = json.loads((Path(result.workspace_root) / ".monitor" / result.run_id / "config_snapshot.json").read_text(encoding="utf-8"))
+        snapshot = json.loads(
+            (
+                Path(result.workspace_root) / ".monitor" / result.run_id / "config_snapshot.json"
+            ).read_text(encoding="utf-8")
+        )
         assert snapshot["limits"]["max_tokens"] == 50000
         assert snapshot["limits"]["max_seconds"] == 600
         assert snapshot["settings"]["experiment"]["group"] == "A"
 
     async def test_agent_claims_success_but_checks_fail(self, tmp_path):
-        builder = ScriptedBuilder({"t1": [text("I created hello.py, all done.")] + [text("ok")] * 3})
+        builder = ScriptedBuilder(
+            {"t1": [text("I created hello.py, all done.")] + [text("ok")] * 3}
+        )
         runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
         [result] = await runner.run([_task("t1")], ["A"])
 
@@ -272,8 +303,13 @@ class TestRunner:
 
     async def test_budget_exceeded_counts_as_failure(self, tmp_path):
         heavy = {"prompt_tokens": 500, "completion_tokens": 100, "total_tokens": 600}
-        script = [tool_call("write", {"file_path": "hello.py", "content": "def hello(): pass\n"}, usage=heavy)] + [
-            tool_call("write", {"file_path": f"x{i}.py", "content": "x"}, usage=heavy) for i in range(5)
+        script = [
+            tool_call(
+                "write", {"file_path": "hello.py", "content": "def hello(): pass\n"}, usage=heavy
+            )
+        ] + [
+            tool_call("write", {"file_path": f"x{i}.py", "content": "x"}, usage=heavy)
+            for i in range(5)
         ]
         builder = ScriptedBuilder({"t1": script})
         runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
@@ -285,8 +321,6 @@ class TestRunner:
 
 
 # ---- 指标汇总与基线命令（任务 8.3）
-
-from experiments.harness.metrics import format_table, summarize_groups
 
 
 class TestMetrics:
@@ -304,14 +338,31 @@ class TestMetrics:
             assert metrics["tasks"] == 3
             assert metrics["successes"] == 2
             assert abs(metrics["success_rate"] - 2 / 3) < 1e-9
-            assert set(metrics) >= {"tasks", "successes", "success_rate", "total_cost", "cost_per_success", "total_duration"}
+            assert set(metrics) >= {
+                "tasks",
+                "successes",
+                "success_rate",
+                "total_cost",
+                "cost_per_success",
+                "total_duration",
+            }
         table = format_table(summary)
         assert "A" in table and "B" in table
 
     def test_cost_per_success_without_success(self):
         from experiments.harness.runner import TaskRunResult
 
-        results = [TaskRunResult(group="A", task_id="t", run_id="r", success=False, agent_success=False, run_status="failed", cost=1.5)]
+        results = [
+            TaskRunResult(
+                group="A",
+                task_id="t",
+                run_id="r",
+                success=False,
+                agent_success=False,
+                run_status="failed",
+                cost=1.5,
+            )
+        ]
         summary = summarize_groups(results)
         assert summary["A"]["cost_per_success"] is None
         assert summary["A"]["total_cost"] == 1.5
@@ -321,7 +372,9 @@ class TestBaselineCommand:
     async def test_runs_three_groups_and_writes_results(self, tmp_path, capsys):
         from experiments import baseline
 
-        tasks = _write(tmp_path, """
+        tasks = _write(
+            tmp_path,
+            """
         tasks:
           - id: t1
             split: dev
@@ -329,13 +382,23 @@ class TestBaselineCommand:
             checks:
               - file: hello.py
                 pattern: "def hello"
-        """)
+        """,
+        )
         groups_file = _write(tmp_path, GROUPS, "groups.yaml")
         builder = ScriptedBuilder({"t1": _writes()})
         out_dir = tmp_path / "results"
 
         code = await baseline.run_baseline(
-            ["--tasks", str(tasks), "--groups-file", str(groups_file), "--output-dir", str(out_dir), "--work-dir", str(tmp_path / "runs")],
+            [
+                "--tasks",
+                str(tasks),
+                "--groups-file",
+                str(groups_file),
+                "--output-dir",
+                str(out_dir),
+                "--work-dir",
+                str(tmp_path / "runs"),
+            ],
             agent_builder=builder,
         )
 
@@ -346,7 +409,11 @@ class TestBaselineCommand:
         [result_file] = list(out_dir.glob("*.json"))
         data = json.loads(result_file.read_text(encoding="utf-8"))
         assert set(data["metrics"]) == {"A", "B", "L"}
-        assert [(r["group"], r["task_id"]) for r in data["results"]] == [("A", "t1"), ("B", "t1"), ("L", "t1")]
+        assert [(r["group"], r["task_id"]) for r in data["results"]] == [
+            ("A", "t1"),
+            ("B", "t1"),
+            ("L", "t1"),
+        ]
         assert all(r["run_id"] for r in data["results"])
 
     def test_real_builder_requires_model(self):
@@ -355,7 +422,11 @@ class TestBaselineCommand:
         from fractalclaw.agent.base import AgentConfig, AgentRole
 
         with pytest.raises(ValueError, match="A"):
-            build_real_agent(GroupConfig(name="A", model=None), _task("t1"), AgentConfig(name="r", role=AgentRole.ROOT))
+            build_real_agent(
+                GroupConfig(name="A", model=None),
+                _task("t1"),
+                AgentConfig(name="r", role=AgentRole.ROOT),
+            )
 
     def test_results_dir_is_ignored(self):
         ignore = (Path(__file__).parent.parent / ".gitignore").read_text(encoding="utf-8")
@@ -366,56 +437,10 @@ class TestBaselineCommand:
 
 BASELINE = Path(__file__).parent.parent / "experiments" / "tasks" / "baseline.yaml"
 
-# 每个任务一份手工准备的正确产物，用来确认验收条件本身没有写错
-REFERENCE_OUTPUTS = {
-    "calc-package": {
-        "calc/__init__.py": "",
-        "calc/ops.py": "def add(a, b):\n    return a + b\n\ndef sub(a, b):\n    return a - b\n\ndef mul(a, b):\n    return a * b\n\ndef div(a, b):\n    if b == 0:\n        raise ValueError('zero')\n    return a / b\n",
-    },
-    "todo-storage": {
-        "todo/__init__.py": "",
-        "todo/storage.py": "import json, os\n\ndef list_items(path):\n    if not os.path.exists(path):\n        return []\n    with open(path, encoding='utf-8') as f:\n        return json.load(f)\n\ndef add_item(path, text):\n    items = list_items(path) + [text]\n    with open(path, 'w', encoding='utf-8') as f:\n        json.dump(items, f)\n",
-        "todo/cli.py": "import argparse\n",
-    },
-    "wordcount-with-tests": {
-        "wordcount.py": "def count_words(text):\n    out = {}\n    for ch in '.,!?':\n        text = text.replace(ch, ' ')\n    for w in text.lower().split():\n        out[w] = out.get(w, 0) + 1\n    return out\n",
-        "tests/test_wordcount.py": "from wordcount import count_words\n\ndef test_a():\n    assert count_words('a a') == {'a': 2}\n\ndef test_b():\n    assert count_words('') == {}\n\ndef test_c():\n    assert count_words('A!') == {'a': 1}\n",
-        "tests/conftest.py": "import sys, os\nsys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))\n",
-    },
-    "config-loader": {
-        "app/__init__.py": "",
-        "app/config.py": "def load_config(path):\n    out = {}\n    for line in open(path, encoding='utf-8'):\n        line = line.strip()\n        if not line or line.startswith('#'):\n            continue\n        k, v = line.split('=', 1)\n        out[k.strip()] = v.strip()\n    return out\n",
-    },
-    "csv-report": {
-        "report.py": "import csv\n\ndef summarize(csv_path):\n    out = {}\n    with open(csv_path, newline='') as f:\n        for row in csv.DictReader(f):\n            for k, v in row.items():\n                out[k] = out.get(k, 0) + int(v)\n    return out\n",
-    },
-    "inventory-package": {
-        "inventory/__init__.py": "",
-        "inventory/models.py": "from dataclasses import dataclass\n\n@dataclass\nclass Item:\n    name: str\n    price: float\n    quantity: int\n",
-        "inventory/store.py": "class Inventory:\n    def __init__(self):\n        self.items = {}\n    def add(self, item):\n        self.items[item.name] = item\n    def remove(self, name):\n        del self.items[name]\n    def total_value(self):\n        return sum(i.price * i.quantity for i in self.items.values())\n",
-        "README.md": "# inventory\n",
-    },
-    "cache-strategy-notes": {
-        "notes/comparison.md": "| 策略 | 淘汰依据 | 场景 |\n|---|---|---|\n| LRU | 最近最少使用 | 时间局部性 |\n| LFU | 次数最少 | 热点稳定 |\n| FIFO | 最早进入 | 简单 |\n\n## 结论\n默认用 LRU。\n",
-    },
-    "changelog-breaking": {
-        "breaking.md": "- v2.0 load_profile 不再接受 dict\n- v2.1 删除 legacy_sync\n",
-    },
-    "data-structures": {
-        "ds/__init__.py": "",
-        "ds/stack.py": "class Stack:\n    def __init__(self):\n        self._d = []\n    def push(self, x):\n        self._d.append(x)\n    def pop(self):\n        return self._d.pop()\n    def peek(self):\n        return self._d[-1]\n    def __len__(self):\n        return len(self._d)\n",
-        "ds/queue.py": "class Queue:\n    def __init__(self):\n        self._d = []\n    def enqueue(self, x):\n        self._d.append(x)\n    def dequeue(self):\n        return self._d.pop(0)\n    def __len__(self):\n        return len(self._d)\n",
-    },
-    "md2html": {
-        "md2html.py": "def convert(text):\n    out = []\n    for line in text.splitlines():\n        if not line.strip():\n            continue\n        if line.startswith('## '):\n            out.append(f'<h2>{line[3:]}</h2>')\n        elif line.startswith('# '):\n            out.append(f'<h1>{line[2:]}</h1>')\n        else:\n            out.append(f'<p>{line}</p>')\n    return chr(10).join(out)\n",
-    },
-    "date-utils": {
-        "dates.py": "from datetime import date\n\ndef days_between(a, b):\n    return (date.fromisoformat(b) - date.fromisoformat(a)).days\n\ndef is_weekend(d):\n    return date.fromisoformat(d).weekday() >= 5\n",
-    },
-    "api-design-decision": {
-        "decision.md": "# 决策\n\n方案 A：简单，但请求多。\n方案 B：请求少，服务端复杂。\n\n## 推荐\n推荐方案 B，移动端网络差。\n",
-    },
-}
+# 每个任务一份手工准备的正确产物（tests/fixtures/baseline_reference/<任务标识>/），
+# 用来确认验收条件本身没有写错
+REFERENCE_DIR = Path(__file__).parent / "fixtures" / "baseline_reference"
+REFERENCE_IDS = sorted(p.name for p in REFERENCE_DIR.iterdir() if p.is_dir())
 
 
 class TestBaselineTaskSet:
@@ -423,9 +448,9 @@ class TestBaselineTaskSet:
         taskset = load_taskset(BASELINE)
         assert taskset.select("dev") and taskset.select("holdout")
         assert {t.category for t in taskset.tasks} == {"project", "research"}
-        assert set(REFERENCE_OUTPUTS) == {t.id for t in taskset.tasks}
+        assert set(REFERENCE_IDS) == {t.id for t in taskset.tasks}
 
-    @pytest.mark.parametrize("task_id", sorted(REFERENCE_OUTPUTS))
+    @pytest.mark.parametrize("task_id", REFERENCE_IDS)
     def test_empty_dir_fails_reference_passes(self, tmp_path, task_id):
         task = load_taskset(BASELINE).get(task_id)
         empty = tmp_path / "empty"
@@ -433,9 +458,6 @@ class TestBaselineTaskSet:
         assert not evaluate_task(task, empty).passed
 
         done = tmp_path / "done"
-        for rel, content in REFERENCE_OUTPUTS[task_id].items():
-            target = done / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(content, encoding="utf-8")
+        shutil.copytree(REFERENCE_DIR / task_id, done)
         result = evaluate_task(task, done)
         assert result.passed, result.checks

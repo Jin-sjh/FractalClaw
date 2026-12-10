@@ -31,7 +31,9 @@ def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, An
         metrics["unknown_cost_calls"] += result.unknown_cost_calls
         metrics["total_tokens"] += result.input_tokens + result.output_tokens
     for metrics in summary.values():
-        metrics["success_rate"] = metrics["successes"] / metrics["tasks"] if metrics["tasks"] else 0.0
+        metrics["success_rate"] = (
+            metrics["successes"] / metrics["tasks"] if metrics["tasks"] else 0.0
+        )
         metrics["cost_per_success"] = (
             metrics["total_cost"] / metrics["successes"] if metrics["successes"] else None
         )

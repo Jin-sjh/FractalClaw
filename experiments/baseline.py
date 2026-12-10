@@ -60,13 +60,19 @@ def _parse_args(argv: Optional[list[str]]) -> argparse.Namespace:
     parser.add_argument("--tasks", required=True, help="任务集 YAML 文件")
     parser.add_argument("--groups", default="A,B,L", help="逗号分隔的对照组，默认 A,B,L")
     parser.add_argument("--groups-file", default=str(DEFAULT_GROUPS_FILE))
-    parser.add_argument("--split", default="dev", choices=["dev", "holdout", "all"], help="默认只跑开发集")
+    parser.add_argument(
+        "--split", default="dev", choices=["dev", "holdout", "all"], help="默认只跑开发集"
+    )
     parser.add_argument("--output-dir", default=str(DEFAULT_OUTPUT_DIR))
-    parser.add_argument("--work-dir", default=None, help="各次运行的工作区根，默认为结果目录下的 runs/<时间戳>")
+    parser.add_argument(
+        "--work-dir", default=None, help="各次运行的工作区根，默认为结果目录下的 runs/<时间戳>"
+    )
     return parser.parse_args(argv)
 
 
-async def run_baseline(argv: Optional[list[str]] = None, agent_builder: Optional[AgentBuilder] = None) -> int:
+async def run_baseline(
+    argv: Optional[list[str]] = None, agent_builder: Optional[AgentBuilder] = None
+) -> int:
     args = _parse_args(argv)
     taskset = load_taskset(args.tasks)
     groups = load_groups(args.groups_file)

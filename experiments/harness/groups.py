@@ -62,7 +62,9 @@ class GroupSet:
             return list(self.groups.values())
         missing = [n for n in names if n not in self.groups]
         if missing:
-            raise ValueError(f"未定义的对照组：{', '.join(missing)}（已定义：{', '.join(self.groups)}）")
+            raise ValueError(
+                f"未定义的对照组：{', '.join(missing)}（已定义：{', '.join(self.groups)}）"
+            )
         return [self.groups[n] for n in names]
 
 

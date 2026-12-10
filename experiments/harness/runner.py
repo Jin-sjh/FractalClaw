@@ -88,7 +88,9 @@ class ExperimentRunner:
             SchedulerConfig(
                 workspace_root=str(workspace_root),
                 budget=dict(group.budget),
-                settings={"experiment": {**group.to_dict(), "task_id": task.id, "split": task.split}},
+                settings={
+                    "experiment": {**group.to_dict(), "task_id": task.id, "split": task.split}
+                },
             )
         )
         scheduler.set_agent_factory(_BuilderFactory(self.agent_builder, group, task))
@@ -106,7 +108,9 @@ class ExperimentRunner:
             if run_status in STOPPED_STATUSES:
                 error = result.error
         except Exception as exc:  # 单个任务出错不中断批量运行
-            logger.warning("Task %s in group %s failed with exception: %s", task.id, group.name, exc)
+            logger.warning(
+                "Task %s in group %s failed with exception: %s", task.id, group.name, exc
+            )
             error = f"{type(exc).__name__}: {exc}"
             run_status = "failed"
         duration = time.monotonic() - started

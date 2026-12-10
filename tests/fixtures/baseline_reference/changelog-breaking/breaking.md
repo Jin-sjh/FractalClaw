@@ -1,0 +1,2 @@
+- v2.0 load_profile 不再接受 dict
+- v2.1 删除 legacy_sync

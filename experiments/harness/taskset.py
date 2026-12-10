@@ -121,7 +121,9 @@ def _parse_task(raw: Any, position: int, seen: set[str]) -> ExperimentTask:
         raise TaskSetError(f"任务 {task_id} 缺少任务文本（task）")
     split = raw.get("split")
     if split not in SPLITS:
-        raise TaskSetError(f"任务 {task_id} 的 split 必须是 {' 或 '.join(SPLITS)}，实际为 {split!r}")
+        raise TaskSetError(
+            f"任务 {task_id} 的 split 必须是 {' 或 '.join(SPLITS)}，实际为 {split!r}"
+        )
     checks_raw = raw.get("checks")
     if not checks_raw:
         raise TaskSetError(f"任务 {task_id} 没有验收条件（checks）")
@@ -129,7 +131,9 @@ def _parse_task(raw: Any, position: int, seen: set[str]) -> ExperimentTask:
         raise TaskSetError(f"任务 {task_id} 的 checks 必须是列表")
     checks = [_parse_check(c, task_id, i) for i, c in enumerate(checks_raw)]
     category = raw.get("category")
-    return ExperimentTask(id=task_id, text=text.strip(), checks=checks, split=split, category=category)
+    return ExperimentTask(
+        id=task_id, text=text.strip(), checks=checks, split=split, category=category
+    )
 
 
 def load_taskset(path: str | Path) -> TaskSet:
@@ -150,13 +154,21 @@ def _evaluate_check(check: Check, workdir: Path) -> dict[str, Any]:
     if check.kind == "file":
         target = workdir / check.path
         if not target.is_file():
-            return {"check": check.describe(), "passed": False, "detail": f"文件不存在：{check.path}"}
+            return {
+                "check": check.describe(),
+                "passed": False,
+                "detail": f"文件不存在：{check.path}",
+            }
         if check.pattern is None:
             return {"check": check.describe(), "passed": True, "detail": "文件存在"}
         content = target.read_text(encoding="utf-8", errors="replace")
         if re.search(check.pattern, content, re.MULTILINE):
             return {"check": check.describe(), "passed": True, "detail": "内容匹配"}
-        return {"check": check.describe(), "passed": False, "detail": f"内容不匹配 /{check.pattern}/"}
+        return {
+            "check": check.describe(),
+            "passed": False,
+            "detail": f"内容不匹配 /{check.pattern}/",
+        }
 
     try:
         completed = subprocess.run(
@@ -170,7 +182,11 @@ def _evaluate_check(check: Check, workdir: Path) -> dict[str, Any]:
             timeout=check.timeout,
         )
     except subprocess.TimeoutExpired:
-        return {"check": check.describe(), "passed": False, "detail": f"超时（{check.timeout:g} 秒）"}
+        return {
+            "check": check.describe(),
+            "passed": False,
+            "detail": f"超时（{check.timeout:g} 秒）",
+        }
     output = (completed.stdout + completed.stderr)[-500:]
     return {
         "check": check.describe(),
