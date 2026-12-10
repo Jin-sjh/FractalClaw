@@ -38,7 +38,7 @@
   - Steps: 先写测试：`continue_chat(tools=...)` 把现有对话原样发给提供方，不追加用户消息，回复照常加入对话历史；带工具时走非流式，不带工具时按 `config.stream` 选择，与 `chat` 一致。再实现，`chat` 的行为不变。
   - Verify: `pytest tests/test_llm_engine.py -q`
   - Depends on: 1.1
-- [ ] 2.2 修复主循环，并以输出文本回灌工具结果
+- [x] 2.2 修复主循环，并以输出文本回灌工具结果
   - Files: `src/fractalclaw/agent/base.py`（`_should_continue`、`_think`、`_act`、`_execute_self` 的主循环部分）、`tests/test_agent_loop.py`（新增）
   - Steps: 先写会失败的测试（提案验收条件第 1 条）：脚本化模型三轮工具调用后给出文本，断言执行三轮工具、模型调用四次、输出为第四次回复、对话中任务文本只出现一次；断言工具消息内容是 `ToolResult.output`。再实现：`_should_continue` 改为依据"本轮是否执行了工具调用"和迭代上限，不读对话末尾；首轮用 `chat`，后续用 `continue_chat`；`_act` 回灌 `result.output`，调用失败时回灌错误文本。节点结果的 `metadata["termination_reason"]` 写入终止原因；兜底拼接的输出在 `metadata["output_fallback"]` 标明。
   - Verify: `pytest tests/test_agent_loop.py -q`

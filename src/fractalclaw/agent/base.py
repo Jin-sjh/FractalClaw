@@ -300,7 +300,8 @@ class Agent(ABC):
         self._iteration = 0
         self._current_plan: Optional[Plan] = None
         self._last_plan_result: Optional[PlanResult] = None
-        
+        self._last_act_count = 0
+
         self._workspace_path: Optional[Path] = None
         self._workspace_manager: Optional["AgentWorkspaceManager"] = None
         self._factory: Optional["AgentFactory"] = None
@@ -1297,7 +1298,7 @@ Respond with ONLY this JSON (no markdown fences):
 
             result = await self._tools.execute(name, args)
             results.append(result)
-            self._llm.add_tool_result(call_id, name, str(result.result))
+            self._llm.add_tool_result(call_id, name, self._tool_feedback(result))
 
             emit_agent_event(
                 EventType.TOOL_RESULT,
@@ -1316,6 +1317,7 @@ Respond with ONLY this JSON (no markdown fences):
                 )
 
         self._state = AgentState.THINKING
+        self._last_act_count = len(results)
 
         if self._workspace_manager:
             self._workspace_manager.log_state_change(
@@ -1323,6 +1325,13 @@ Respond with ONLY this JSON (no markdown fences):
             )
 
         return results
+
+    @staticmethod
+    def _tool_feedback(call: ToolCall) -> str:
+        """回灌给模型的工具结果：成功时是输出文本，失败时是错误原因。"""
+        if call.result is not None:
+            return call.result.output
+        return f"Error: {call.error or call.status.value}"
 
     async def _reflect(self, result: AgentResult) -> Optional[str]:
         """反思阶段：总结执行过程。"""
@@ -1576,11 +1585,10 @@ If needs_subagents is false, set "agents" to [].
         return plan_result
 
     async def _should_continue(self) -> bool:
-        """判断是否应该继续执行迭代循环。"""
+        """判断是否应该继续执行迭代循环：本轮执行了工具调用，且未达到迭代上限。"""
         if self._iteration >= self.config.max_iterations:
             return False
-        last = self._llm.get_context()[-1] if self._llm.get_context() else None
-        return bool(last and last.tool_calls)
+        return self._last_act_count > 0
 
     @abstractmethod
     async def run(self, context: AgentContext) -> AgentResult:
@@ -1623,6 +1631,15 @@ If needs_subagents is false, set "agents" to [].
             "tools_count": len(self._tools.list_tools()),
             "has_plan": self._current_plan is not None,
         }
+
+
+# 节点循环的终止原因（写入 AgentResult.metadata["termination_reason"]）
+TERMINATION_ANSWERED = "answered"
+TERMINATION_MAX_ITERATIONS = "max_iterations"
+TERMINATION_TOOL_ERROR_LIMIT = "tool_error_limit"
+TERMINATION_IDLE = "idle"
+TERMINATION_CANCELLED = "cancelled"
+TERMINATION_BUDGET_EXCEEDED = "budget_exceeded"
 
 
 # 框架内部文件过滤常量
@@ -2145,11 +2162,16 @@ Execute this step using the available tools. Focus ONLY on this step.
                 tool_history.extend(await self._act(response.tool_calls))
                 if not await self._should_continue():
                     break
-                response = await self._think(context)
+                response = await self._llm.continue_chat(tools=tools if tools else None)
             else:
                 break
 
+        termination_reason = (
+            TERMINATION_MAX_ITERATIONS if response.tool_calls else TERMINATION_ANSWERED
+        )
+
         output = response.content
+        output_fallback = False
         if not output or not output.strip():
             tool_output_parts = []
             for tc in tool_history:
@@ -2157,6 +2179,7 @@ Execute this step using the available tools. Focus ONLY on this step.
                     tool_output_parts.append(f"[{tc.name}] {tc.result.output}")
             if tool_output_parts:
                 output = "\n\n".join(tool_output_parts)
+                output_fallback = True
             else:
                 output = ""
 
@@ -2170,5 +2193,10 @@ Execute this step using the available tools. Focus ONLY on this step.
             output=output,
             tool_calls=tool_history,
             iterations=self._iteration,
-            metadata={"execution_mode": "self", "complexity": plan_result.complexity.value},
+            metadata={
+                "execution_mode": "self",
+                "complexity": plan_result.complexity.value,
+                "termination_reason": termination_reason,
+                "output_fallback": output_fallback,
+            },
         )
