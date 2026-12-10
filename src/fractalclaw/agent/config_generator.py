@@ -24,6 +24,8 @@ from fractalclaw.common.types import TaskComplexity, TaskDomain, TaskImportance
 if TYPE_CHECKING:
     from ..llm.engine import LLMProvider
 
+from fractalclaw.monitor.events import FALLBACK_CONFIG_GENERATION, emit_fallback
+
 logger = logging.getLogger(__name__)
 
 
@@ -802,6 +804,7 @@ class AgentConfigGenerator:
     async def _analyze_requirement_with_llm(self, requirement: str) -> dict[str, Any]:
         if not self._llm_provider:
             logger.warning("LLM provider not set, falling back to keyword analysis")
+            emit_fallback(FALLBACK_CONFIG_GENERATION, "未设置模型提供方，退回关键词分析")
             return self._analyze_requirement(requirement)
 
         from fractalclaw.tools.definitions import ROLE_DEFAULT_TOOLS
@@ -880,6 +883,7 @@ class AgentConfigGenerator:
 
         except Exception as e:
             logger.error(f"LLM analysis failed: {e}, falling back to keyword analysis")
+            emit_fallback(FALLBACK_CONFIG_GENERATION, f"模型分析失败，退回关键词分析：{e}")
             return self._analyze_requirement(requirement)
     
     async def _generate_system_prompt_with_llm(

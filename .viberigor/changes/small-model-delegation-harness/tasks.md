@@ -131,7 +131,7 @@
   - Steps: 先写测试，覆盖 `execution-trace` 规格"追踪写入失败不中断运行"：让事件写入抛出异常，运行照常结束，结果 `metadata` 中有 `trace_incomplete` 和失败次数。再实现：`EventCollector` 对写入和回调的异常计数（回调异常不再静默），`Scheduler` 在运行结束时把计数写入结果。
   - Verify: `pytest tests/test_trace.py tests/test_monitor_events_characterization.py -q`
   - Depends on: 5.4
-- [ ] 5.6 六处兜底事件
+- [x] 5.6 六处兜底事件
   - Files: `src/fractalclaw/agent/base.py`（规划第一阶段解析、兜底拼接、参数解析）、`src/fractalclaw/agent/config_generator.py`（退回关键词分析）、`src/fractalclaw/agent/factory.py`（未知工具名）、`src/fractalclaw/monitor/events.py`（追踪写入失败）、`tests/test_fallback_events.py`（新增）
   - Steps: 先写测试，每处一个，覆盖 `execution-trace` 规格"兜底事件"的场景，断言兜底点代码和原因。追踪写入失败的那一处，因事件本身可能写不出，断言它计入失败次数并在恢复写入后补发。再实现：各处在现有兜底逻辑旁发出 `fallback` 事件，兜底行为本身不变。
   - Verify: `pytest tests/test_fallback_events.py tests/test_config_generator.py tests/test_factory.py -q`

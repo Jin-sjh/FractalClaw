@@ -15,6 +15,7 @@ from fractalclaw.plan import PlanConfig
 from fractalclaw.tools import ToolConfig
 from fractalclaw.tools.base import BaseTool
 from fractalclaw.tools.builtin import get_builtin_tools
+from fractalclaw.monitor.events import FALLBACK_UNKNOWN_TOOL_SKIPPED, emit_fallback
 
 from .base import Agent, AgentConfig, AgentProfile, AgentRole, BaseAgent, SubAgentRequirement
 from .loader import (
@@ -269,6 +270,12 @@ class AgentFactory:
 
         handler = self._get_tool_handler(requested_name)
         if handler is None:
+            emit_fallback(
+                FALLBACK_UNKNOWN_TOOL_SKIPPED,
+                "配置中的工具名不是内置工具，也没有登记处理函数，已跳过",
+                agent=agent,
+                tool=requested_name,
+            )
             return
         agent.register_tool(
             name=requested_name,

@@ -88,6 +88,14 @@ class FractalEvent:
 
 _EVENT_FIELDS = {f.name for f in fields(FractalEvent)}
 
+# 兜底点代码（fallback 事件 metadata["fallback"]）
+FALLBACK_PLAN_PARSE_FAILED = "plan_parse_failed"
+FALLBACK_CONFIG_GENERATION = "config_generation_fallback"
+FALLBACK_TOOL_ARGS_INVALID_JSON = "tool_args_invalid_json"
+FALLBACK_OUTPUT = "output_fallback"
+FALLBACK_UNKNOWN_TOOL_SKIPPED = "unknown_tool_skipped"
+FALLBACK_TRACE_WRITE_FAILED = "trace_write_failed"
+
 
 class EventCollector:
     """Collects and persists fractal events for monitoring."""
@@ -110,6 +118,9 @@ class EventCollector:
         # 追踪写入失败的次数：事件文件写入失败（按批次计）、事件回调抛出异常
         self.write_failures = 0
         self.callback_failures = 0
+        # 尚未补报的写入失败：恢复写入后以一条 fallback 事件补发
+        self._unreported_write_failures = 0
+        self._lost_events = 0
 
     @property
     def failures(self) -> int:
@@ -192,11 +203,28 @@ class EventCollector:
             return
 
         lines = [e.to_jsonl() for e in events]
+        notice = None
+        if self._unreported_write_failures:
+            notice = FractalEvent(
+                event_type=EventType.FALLBACK,
+                task_id=events[0].task_id,
+                message=f"Fallback: {FALLBACK_TRACE_WRITE_FAILED}",
+                metadata={
+                    "fallback": FALLBACK_TRACE_WRITE_FAILED,
+                    "reason": "追踪事件写入失败，这些事件已丢失",
+                    "failures": self._unreported_write_failures,
+                    "lost_events": self._lost_events,
+                },
+            ).to_jsonl()
         try:
             with open(self._event_file, "a", encoding="utf-8") as f:
-                f.writelines(lines)
+                f.writelines(([notice] if notice else []) + lines)
+            self._unreported_write_failures = 0
+            self._lost_events = 0
         except Exception as exc:
             self.write_failures += 1
+            self._unreported_write_failures += 1
+            self._lost_events += len(lines)
             logger.warning("Failed to write %d trace event(s): %s", len(lines), exc)
 
     async def flush(self) -> None:
@@ -278,3 +306,19 @@ def emit_agent_event(
     collector = get_event_collector()
     if collector:
         collector.emit_from_agent(event_type, agent, **kwargs)
+
+
+def emit_fallback(
+    code: str,
+    reason: str,
+    agent: Any = None,
+    task_id: Optional[str] = None,
+    **details: Any,
+) -> None:
+    """发出一条兜底事件：兜底点代码、原因和相关细节。兜底行为本身由调用方照旧执行。"""
+    metadata = {"fallback": code, "reason": reason, **details}
+    message = f"Fallback: {code}"
+    if agent is not None:
+        emit_agent_event(EventType.FALLBACK, agent, task_id=task_id, message=message, metadata=metadata)
+    else:
+        emit_event(FractalEvent(event_type=EventType.FALLBACK, task_id=task_id, message=message, metadata=metadata))

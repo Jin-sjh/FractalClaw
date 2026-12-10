@@ -15,6 +15,12 @@ from fractalclaw.llm import LLMConfig, LLMEngine, LLMResponse
 from fractalclaw.memory import MemoryConfig, MemoryManager, MemoryType
 from fractalclaw.monitor import EventType, emit_agent_event, emit_event
 from fractalclaw.monitor.content_store import ContentStore
+from fractalclaw.monitor.events import (
+    FALLBACK_OUTPUT,
+    FALLBACK_PLAN_PARSE_FAILED,
+    FALLBACK_TOOL_ARGS_INVALID_JSON,
+    emit_fallback,
+)
 from fractalclaw.plan import Plan, PlanConfig, PlanManager, Task, TaskPriority, TaskStatus
 from fractalclaw.common.types import TaskStructure
 from fractalclaw.tools import ToolCall, ToolConfig, ToolManager, ToolStatus
@@ -696,7 +702,16 @@ Respond with ONLY this JSON (no markdown fences):
 If needs_subagents is false, set "agents" to [].
 """
         response = await self._llm.chat(prompt)
-        data = extract_json_from_llm_response(response.content) or {}
+        data = extract_json_from_llm_response(response.content)
+        if not isinstance(data, dict):
+            emit_fallback(
+                FALLBACK_PLAN_PARSE_FAILED,
+                "规划第一阶段的回复无法解析为 JSON，按不拆分处理",
+                agent=self,
+                task_id=self._trace_task_id(),
+                response_preview=(response.content or "")[:200],
+            )
+            data = {}
         return {
             "needs_subagents": bool(data.get("needs_subagents", False)),
             "agents": data.get("agents") or [],
@@ -1306,6 +1321,14 @@ Respond with ONLY this JSON (no markdown fences):
                 try:
                     args = json.loads(args) if args.strip() else {}
                 except json.JSONDecodeError:
+                    emit_fallback(
+                        FALLBACK_TOOL_ARGS_INVALID_JSON,
+                        "工具参数不是合法的 JSON，未执行，错误回灌给模型",
+                        agent=self,
+                        task_id=self._trace_task_id(),
+                        tool=name,
+                        raw_preview=raw_args[:200],
+                    )
                     call = self._call_error_record(
                         call_id,
                         name,
@@ -2457,6 +2480,13 @@ Execute this step using the available tools. Focus ONLY on this step.
             if tool_output_parts:
                 output = "\n\n".join(tool_output_parts)
                 output_fallback = True
+                emit_fallback(
+                    FALLBACK_OUTPUT,
+                    "模型最后的回复为空，节点输出由工具输出拼接而成",
+                    agent=self,
+                    task_id=self._trace_task_id(),
+                    tool_outputs=len(tool_output_parts),
+                )
             else:
                 output = ""
 
