@@ -330,7 +330,8 @@ class FractalClawApp:
         self.spinner.current_words = ["Generating config...", "Creating Root Agent..."]
         t2 = time.time()
         # 配置生成在调度器建立追踪之前运行：先为本任务建立收集器，兜底事件才会写进本任务的追踪
-        open_task_trace(Path(self.scheduler.config.workspace_root), task.id)
+        if self.scheduler is not None:
+            open_task_trace(Path(self.scheduler.config.workspace_root), task.id)
         root_agent_config, generation_result = await self._generate_root_agent(
             intent_result,
             workspace_path,
