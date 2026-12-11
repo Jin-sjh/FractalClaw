@@ -254,3 +254,61 @@ class TestStreamRetry:
         assert provider.attempts == 2
         assert response.content == "Hello world"
         assert engine.get_context()[-1].content == "Hello world"
+
+
+class _Chunk:
+    def __init__(self, content):
+        self.usage = None
+        delta = type("Delta", (), {"content": content})()
+        self.choices = [type("Choice", (), {"delta": delta})()]
+
+
+class _RateLimitedStreamClient:
+    """第一次流式请求吐出部分内容后报 429，第二次完整返回。"""
+
+    def __init__(self):
+        self.requests = 0
+        self.chat = type("Chat", (), {"completions": self})()
+
+    async def create(self, **kwargs):
+        self.requests += 1
+        first = self.requests == 1
+
+        async def gen():
+            if first:
+                yield _Chunk("Hel")
+                raise RuntimeError("429 rate limit exceeded")
+            yield _Chunk("Hello")
+
+        return gen()
+
+
+class TestProviderStreamRetry:
+    async def test_does_not_retry_after_content_was_yielded(self):
+        from fractalclaw.llm.engine import OpenAICompatibleProvider
+
+        provider = OpenAICompatibleProvider(api_key="sk-test", base_url="http://localhost:1")
+        client = _RateLimitedStreamClient()
+        provider._client = client
+        received = []
+
+        try:
+            async for piece in provider.stream([], LLMConfig(model="m", max_retries=2, retry_delay=0)):
+                received.append(piece)
+        except RuntimeError:
+            pass
+
+        # 已经交出的内容收不回来：重试会把整段再吐一次，拼成 "HelHello"
+        assert "".join(received) == "Hel"
+        assert client.requests == 1
+
+    async def test_engine_retry_returns_clean_content(self):
+        from fractalclaw.llm.engine import OpenAICompatibleProvider
+
+        provider = OpenAICompatibleProvider(api_key="sk-test", base_url="http://localhost:1")
+        provider._client = _RateLimitedStreamClient()
+        engine = LLMEngine(LLMConfig(model="m", stream=True, max_retries=1, retry_delay=0), provider=provider)
+
+        response = await engine.chat("task")
+
+        assert response.content == "Hello"

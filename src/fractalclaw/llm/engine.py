@@ -695,6 +695,7 @@ class OpenAICompatibleProvider(LLMProvider):
 
         last_exception = None
         for attempt in range(config.max_retries + 1):
+            yielded = False
             try:
                 try:
                     stream = await self._client.chat.completions.create(**kwargs)
@@ -719,6 +720,7 @@ class OpenAICompatibleProvider(LLMProvider):
                     if chunk.choices and len(chunk.choices) > 0:
                         delta = chunk.choices[0].delta
                         if delta.content:
+                            yielded = True
                             yield delta.content
                 return
             except Exception as e:
@@ -726,7 +728,8 @@ class OpenAICompatibleProvider(LLMProvider):
                 error_str = str(e)
                 is_rate_limit = "429" in error_str or "rate" in error_str.lower() or "overload" in error_str.lower()
                 
-                if is_rate_limit and attempt < config.max_retries:
+                # 已交出的内容收不回：此时重试会把整段回复再吐一次。交给调用方整体重试
+                if is_rate_limit and not yielded and attempt < config.max_retries:
                     wait_time = config.retry_delay * (2 ** attempt)
                     logger.warning(f"Rate limit hit (429) in stream, retrying in {wait_time}s (attempt {attempt + 1}/{config.max_retries})")
                     await asyncio.sleep(wait_time)
