@@ -206,6 +206,7 @@ class TestCancelDuringRun:
         await canceller
 
         assert result.metadata["run_status"] == "cancelled"
+        assert result.metadata["termination_reason"] == "cancelled"
         assert not result.success
         assert len(tool.calls) == 2
         assert provider.call_count == 2
@@ -220,6 +221,7 @@ class TestBudget:
 
         assert provider.call_count == 3
         assert result.metadata["run_status"] == "budget_exceeded"
+        assert result.metadata["termination_reason"] == "budget_exceeded"
         assert result.metadata["budget_exceeded"]["item"] == "tokens"
         assert "超出预算" in result.error
 

@@ -1795,6 +1795,7 @@ If needs_subagents is false, set "agents" to [].
         )
         if isinstance(stop, BudgetExceeded):
             result.metadata["run_status"] = RUN_STATUS_BUDGET_EXCEEDED
+            result.metadata["termination_reason"] = TERMINATION_BUDGET_EXCEEDED
             result.metadata["budget_exceeded"] = {
                 "item": stop.item,
                 "used": stop.used,
@@ -1802,6 +1803,7 @@ If needs_subagents is false, set "agents" to [].
             }
         else:
             result.metadata["run_status"] = RUN_STATUS_CANCELLED
+            result.metadata["termination_reason"] = TERMINATION_CANCELLED
         return result
 
     def _reset_loop_guards(self) -> None:
