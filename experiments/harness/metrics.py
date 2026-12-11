@@ -44,8 +44,11 @@ def format_table(summary: dict[str, dict[str, Any]]) -> str:
     header = f"{'组':<6}{'任务':>6}{'成功':>6}{'成功率':>9}{'总成本':>12}{'每次成功成本':>14}{'总耗时(s)':>12}{'token':>12}"
     lines = [header]
     for name, m in summary.items():
-        per_success = f"{m['cost_per_success']:.4f}" if m["cost_per_success"] is not None else "-"
-        cost = f"{m['total_cost']:.4f}" + ("*" if m["unknown_cost_calls"] else "")
+        mark = "*" if m["unknown_cost_calls"] else ""
+        per_success = (
+            f"{m['cost_per_success']:.4f}{mark}" if m["cost_per_success"] is not None else "-"
+        )
+        cost = f"{m['total_cost']:.4f}{mark}"
         lines.append(
             f"{name:<6}{m['tasks']:>6}{m['successes']:>6}{m['success_rate']:>9.1%}{cost:>12}"
             f"{per_success:>14}{m['total_duration']:>12.1f}{m['total_tokens']:>12}"

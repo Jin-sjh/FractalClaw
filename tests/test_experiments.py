@@ -414,6 +414,16 @@ class TestMetrics:
         table = format_table(summary)
         assert "A" in table and "B" in table
 
+    def test_unknown_price_marks_both_cost_columns(self):
+        from experiments.harness.runner import TaskRunResult
+
+        result = TaskRunResult(
+            group="A", task_id="t", run_id="r", success=True, agent_success=True,
+            run_status="completed", calls=2, unknown_cost_calls=2,
+        )
+        row = format_table(summarize_groups([result])).splitlines()[1]
+        assert row.count("0.0000*") == 2
+
     def test_cost_per_success_without_success(self):
         from experiments.harness.runner import TaskRunResult
 
