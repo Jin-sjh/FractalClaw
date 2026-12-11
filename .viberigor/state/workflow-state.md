@@ -5,12 +5,12 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
-- 活跃执行段：执行段 2（任务：small-model-delegation-harness）
+- 活跃执行段：无（执行段 2 已于 2026-12-11 关闭）
 - 分支：main
-- 当前阶段与步骤：S2-6 已完成（真实模型部分除外）；S2-7 待执行，等任务 10.1、10.2 补做后归档
-- 当前需求及其目录：`.viberigor/changes/small-model-delegation-harness/`
+- 当前阶段与步骤：无进行中的任务；下一个任务从阶段 1 开始
+- 当前需求及其目录：无。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：起点 6265d0c；最近一次提交为阶段 6 的规格同步与变更说明（全量 377 passed；10.1、10.2 暂缓）
-- 阻塞与所需输入：任务 10.1、10.2 等用户建好 `.env`、选定模型、价格和费用上限后补做；阶段 7 归档的时机由用户决定
+- 阻塞与所需输入：无。遗留：归档需求的任务 10.1、10.2（真实模型的端到端运行和三组基线）未做，要做需另立需求，并先由用户建好 `.env`、选定模型、价格和费用上限；范围外问题 I-002 至 I-004 待提交
 - 下一动作：等用户选定实验模型并准备 API Key，然后做 10.1（CP0 的剩余部分）和 10.2（CP1）
 - 最后更新时间：2026-12-10
 
@@ -124,7 +124,7 @@
 | S2-4 | 开发 | 按 `tasks.md` 执行；CP0 在第 7 组和任务 10.1 后 | vr-test-driven-development、vr-incremental-implementation | 进行中 | 进度见 `tasks.md` 与 `verification.md`；范围外问题 I-001 见 `.viberigor/issues.md` | — |
 | S2-5 | 回归与审查 | 规格一致性、六类验证、审查、QA，`verification.md` 补齐 | vr-spec-verify、vr-code-review-and-quality、vr-receiving-code-review | 已完成（真实模型部分除外） | `verification.md` 的规格一致性、回归验证、审查、QA、验收条件、未覆盖的范围；全量 375 passed，ruff 1075、mypy 374，基线 147 个测试全部存在 | 等用户决定：真实模型（10.1、10.2）何时做；是否进入阶段 6 交付 |
 | S2-6 | 交付 | 规格同步、变更说明、`verification.md` 的“交付”一节 | vr-spec-sync | 已完成（真实模型部分除外） | 正式规格 `.viberigor/specs/` 7 个能力 39 条需求；全量 377 passed，ruff 1077、mypy 374 | 等用户决定：任务 10.1、10.2 何时补做；何时归档 |
-| S2-7 | 沉淀与归档 | — | — | 待执行 | — | — |
+| S2-7 | 沉淀与归档 | `knowledge.md`、归档、测试基线更新 | vr-spec-archive | 已完成 | `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`（含 `knowledge.md`）；`baseline.md` 和 `project.md` 的验证表更新为 377 passed、ruff 1077、mypy 374；归档时 33 个任务完成 31 个 | 执行段关闭 |
 
 ### 事件历史
 
@@ -154,3 +154,4 @@
 - `2026-12-11` S2-6：仓库里没有 `.env`，环境里也没有提供方的密钥，真实模型的运行无法开始。用户决定任务 10.1、10.2 继续暂缓，先进入阶段 6；验收条件第 14 条未进行，第 17 条的人工部分未做。修复前的代码（6265d0c）已用 `git archive` 解到会话临时目录并确认命令行可用，临时目录不保证保留。规格同步：7 个能力此前都没有正式规格，规格变更全部是新增，合并后共 39 条需求；同步前把“节点结束事件”补进了 execution-trace 的规格变更（代码和测试在阶段 4 已有）。变更说明写在 `verification.md` 的“交付”一节。推送、PR 未做，待用户同意。
 - `2026-12-11` S2-6：用户同意后把 `main` 直接推送到 `origin`（29630da..7384ac0，61 个提交），不走 PR。范围外问题 I-002 至 I-004 的去向还没有决定。
 - `2026-12-11` S2-6：用户决定 I-002 至 I-004 暂缓提交，保持待提交。阶段 6 结束；最后两次记录提交（2cd6811 及本次）只在本地，未推送。
+- `2026-12-11` S2-7：仍然没有 `.env` 和密钥，用户决定现在归档。归档时 `tasks.md` 31 个任务完成、2 个未完成（10.1、10.2），用户知情后选择继续；验收条件第 14 条未进行，第 17 条只有自动化部分通过。7 个能力的规格变更与正式规格逐一比对，已同步。写了 `knowledge.md`，需求目录移到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`，此前记录里的 `.viberigor/changes/small-model-delegation-harness/` 路径均指这个归档目录。测试基线和项目规则的验证表更新为 377 passed、ruff 1077、mypy 374，覆盖缺口表没有重新统计。执行段 2 关闭。本地有未推送的提交。

@@ -1,6 +1,6 @@
 # 测试基线
 
-记录日期：2026-12-08　基于提交：ed4802c　环境：Windows 11 Pro 10.0.26300；Python 3.12.10；Node 24.21.0；npm 12.2.3
+记录日期：2026-12-11（small-model-delegation-harness 归档时更新；构建一行仍是 2026-12-08 在 ed4802c 上的结果）　基于提交：a5fcd8d　环境：Windows 11 Pro 10.0.26300；Python 3.12.10；Node 24.21.0；npm 12.2.3
 
 ## 检查结果
 
@@ -10,9 +10,9 @@
 |---|---|---|---|
 | 构建（前端子项目） | `cd cyberpunk-portfolio && npm ci && npm run build` | 通过 | `npm ci` 需要 `package-lock.json`（已提交于 70d6e29）；构建会生成 `tsconfig.tsbuildinfo`，本次运行后已删除 |
 | 构建（Python 包） | 不适用 | — | 项目没有定义构建命令；`pyproject.toml` 用 hatchling，未单独运行打包 |
-| 类型检查 | `mypy src/fractalclaw` | 失败，371 条错误（39 个文件） | strict 模式；不作门禁。2026-12-05 记为 379 条，数字变化原因未查 |
-| Lint | `ruff check .` | 失败，1105 条错误（802 条可自动修复） | 不作门禁 |
-| 单元测试 | `python -m pytest tests/ -q` | 通过，147 passed，约 16 秒 | 当前门禁。新增 34 个特征测试（monitor 13 个、tools/read 10 个、memory 11 个）。删除根目录 `entry/`，并修复 `MarkdownStore` 读回缺陷、去掉 xfail 后，全部用例通过。运行时有 pytest-asyncio 的 loop-scope 弃用警告，不影响结果 |
+| 类型检查 | `mypy src/fractalclaw` | 失败，374 条错误（39 个文件） | strict 模式；不作门禁。2026-12-05 记为 379 条，2026-12-08 记为 371 条，数字变化原因未查 |
+| Lint | `ruff check .` | 失败，1077 条错误（724 条可自动修复） | 不作门禁 |
+| 单元测试 | `python -m pytest tests/ -q` | 通过，377 passed，约 57 秒 | 当前门禁。small-model-delegation-harness 新增 230 个测试（循环、调用错误、超时、取消与预算、并行隔离、追踪、审计、兜底事件、`trace_cli`、实验层），此前的 147 个全部保留。全部使用脚本化模型，没有任何测试调用真实模型。运行时有 pytest-asyncio 的 loop-scope 弃用警告，不影响结果 |
 | 集成测试 | 不适用 | — | 项目没有单独划分集成测试；`test_recursive_execution.py` 等文件属于单元测试层 |
 | 端到端测试 | 不适用 | — | 没有 E2E 框架；CLI 与监控界面未自动化测试 |
 | CI | 不适用 | — | 仓库没有 `.github/workflows`，没有 Hook；所有检查只能手工运行 |
@@ -23,8 +23,8 @@
 
 | 用例或检查 | 现象 | 原因（已知的话） | 处理计划 |
 |---|---|---|---|
-| `ruff check .` | 1105 条错误，其中 802 条可用 `--fix` 修复 | 历史代码未按 ruff 规则（E、F、I、N、W）整理 | 不作门禁；可在独立的清理任务中处理，见 [project.md](../../rules/project.md) 的验证表 |
-| `mypy src/fractalclaw` | 371 条错误（strict），如 `src/fractalclaw/entry/cli.py:406` 调用无类型注解函数 | 历史代码缺少类型注解 | 不作门禁；同上 |
+| `ruff check .` | 1077 条错误，其中 724 条可用 `--fix` 修复 | 历史代码未按 ruff 规则（E、F、I、N、W）整理 | 不作门禁；可在独立的清理任务中处理，见 [project.md](../../rules/project.md) 的验证表 |
+| `mypy src/fractalclaw` | 374 条错误（strict），如 `src/fractalclaw/entry/cli.py:406` 调用无类型注解函数 | 历史代码缺少类型注解 | 不作门禁；同上 |
 
 按 `project.md` 的约定，新增改动不得增加上述失败数；要新增的失败须在验证记录里分开列出。
 
@@ -46,3 +46,5 @@
 | `src/fractalclaw/entry/monitor_server.py`、`monitor_web.py` | 0 | 没有保护；只能手动运行 |
 
 2026-12-08 按用户决定，为 tools（read 工具与权限回调）、memory（MarkdownStore、SessionManager）、monitor（事件模型与采集器）补写了特征测试。这些测试在当前代码上通过（写入后读回的缺陷已修复，相关测试去掉了 xfail），满足阶段 3 的“先确认在现有代码上通过，再作为基线”。仍未覆盖的部分见上表。补测试的改动尚未提交。
+
+2026-12-11 small-model-delegation-harness 归档时更新：上表的引用数和状况仍是 2026-12-08 的统计，没有重新统计。该需求为 `agent` 的循环与运行生命周期、`llm.engine` 的重试与用量、`tools` 的超时与 `bash` 进程树、`monitor` 的追踪与 `trace_cli`、`memory` 的 `global_memory_path`、以及仓库根的 `experiments/` 增加了测试。仍然没有的保护：真实模型上的任何行为（该需求的任务 10.1、10.2 未做）；`monitor_server`、`monitor_web`、`tools/mcp`、`tools/skills`、`entry/cli.py`。

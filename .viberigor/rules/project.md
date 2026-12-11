@@ -91,9 +91,9 @@ Claude Code 按路径自动加载下表的规则入口（`.claude/rules/`）。�
 
 | 改了 | 跑 | 检查状态 |
 |---|---|---|
-| `src/`、`tests/` 的 Python 代码 | `pytest tests/ -q` | 只能手工运行；未接入 CI 或 Hook。2026-12-08 实测：147 passed |
-| `src/`、`tests/` 的 Python 代码 | `ruff check .` | 不作为门禁，仅供参考。2026-12-05 实测：基线 1105 条失败；决定只接 pytest 为门禁 |
-| `src/fractalclaw` 的 Python 代码 | `mypy src/fractalclaw` | 不作为门禁，仅供参考。2026-12-05 实测：基线 379 条失败（strict 模式）；决定只接 pytest 为门禁 |
+| `src/`、`tests/` 的 Python 代码 | `pytest tests/ -q` | 只能手工运行；未接入 CI 或 Hook。2026-12-11 实测：377 passed |
+| `src/`、`tests/` 的 Python 代码 | `ruff check .` | 不作为门禁，仅供参考。2026-12-11 实测：基线 1077 条失败；决定只接 pytest 为门禁 |
+| `src/fractalclaw` 的 Python 代码 | `mypy src/fractalclaw` | 不作为门禁，仅供参考。2026-12-11 实测：基线 374 条失败（strict 模式）；决定只接 pytest 为门禁 |
 | `cyberpunk-portfolio/` | `npm ci` 后 `npm run build` | 只能手工运行；未接入 CI。2026-12-08 实测：`npm ci` 与构建通过 |
 
 - 说「做完」前报实际跑过的命令和结果；没跑或跑不了要说明原因。
