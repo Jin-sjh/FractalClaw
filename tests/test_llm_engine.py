@@ -223,3 +223,34 @@ class TestOpenAIProviderConstruction:
         timeout = provider._client.timeout
         assert timeout.connect == 30.0
         assert timeout.read == 600.0
+
+
+class _FlakyStreamProvider(ScriptedProvider):
+    """第一次流式调用先发出部分分块再断开，之后正常发出完整回复。"""
+
+    def __init__(self, partial, full):
+        super().__init__([])
+        self.partial = partial
+        self.full = full
+        self.attempts = 0
+
+    async def stream(self, messages, config, tools=None):
+        self.attempts += 1
+        if self.attempts == 1:
+            for chunk in self.partial:
+                yield chunk
+            raise ConnectionError("connection reset mid-stream")
+        for chunk in self.full:
+            yield chunk
+
+
+class TestStreamRetry:
+    async def test_retry_discards_partial_chunks(self):
+        provider = _FlakyStreamProvider(["Hel", "lo wo"], ["Hello ", "world"])
+        engine = LLMEngine(LLMConfig(model="m", stream=True, max_retries=1, retry_delay=0), provider=provider)
+
+        response = await engine.chat("task")
+
+        assert provider.attempts == 2
+        assert response.content == "Hello world"
+        assert engine.get_context()[-1].content == "Hello world"

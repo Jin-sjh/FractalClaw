@@ -456,10 +456,11 @@ class LLMEngine:
             )
 
         started = time.monotonic()
-        content_chunks: list[str] = []
         last_exception: Optional[Exception] = None
 
         for attempt in range(self.config.max_retries + 1):
+            # 每次尝试从空开始：失败的尝试已收到的分块不能拼进重试的结果
+            content_chunks: list[str] = []
             try:
                 _STREAM_USAGE.set(None)
                 async for chunk in provider.stream(messages, self.config, tools):
