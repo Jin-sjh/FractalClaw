@@ -66,6 +66,8 @@
 | 配置生成的兜底事件（config_generator 807、886 行）没有 task_id，且在调度器建立追踪之前发出：丢失或写进上一个任务的事件文件 | 组 1–9 审查（Agent 运行时） | 已修：main.py 在生成配置前用 open_task_trace 为本任务建立收集器；收集器给没有 task_id 的事件补上本任务。测试 TestPreRunEvents |
 | 工作流路径 _run_workflow 不看调用错误和空转上限：总是 success=True、没有 termination_reason，_loop_stop_reason 带进后续步骤 | 组 1–9 审查（Agent 运行时） | 已修：达到上限时结束工作流、不再执行后续步骤；结果按终止原因给出 success、error 和 termination_reason（answered、max_iterations、tool_error_limit、idle）。测试 TestWorkflowLoop 新增 3 条 |
 | run_one 在 try 之外出错（验收、读事件文件）会中断整批；load_events 遇到不完整的 UTF-8 字节抛错 | 组 1–9 审查（实验层，Optional） | 已修：run 逐个任务兜底，出错记为该任务失败；load_events 用 errors=replace 读取并跳过坏行。测试 test_error_outside_execution_does_not_stop_batch、test_load_events_tolerates_broken_bytes |
+| 引擎重试之间不检查取消和预算：已取消的运行仍会发起重试调用 | 组 1–9 审查（LLM 层，Optional） | 已修：complete 与流式两条路径在每次重试等待后调用 _checkpoint。测试 test_cancel_during_retry_wait_stops_next_attempt |
+| 提供方返回字段齐全但全为 0 的用量时记为 0 token，不估算 | 组 1–9 审查（LLM 层，Optional） | 已修：输入、输出 token 都为 0 时按文本估算并标记 usage_estimated。测试 test_zero_usage_is_estimated |
 
 ## QA
 

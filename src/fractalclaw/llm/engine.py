@@ -313,7 +313,8 @@ class LLMEngine:
             usage = response.usage or {}
             input_tokens = int(usage.get("prompt_tokens") or 0)
             output_tokens = int(usage.get("completion_tokens") or 0)
-            if not usage:
+            # 没有用量，或用量字段齐全但全为 0（部分兼容接口如此）：按文本估算，不记 0
+            if not (input_tokens or output_tokens):
                 input_tokens, output_tokens = self._estimate_tokens(messages, response.content)
                 estimated = True
             if self._run_context is not None:
@@ -432,6 +433,8 @@ class LLMEngine:
                     f"retrying in {wait_time}s (attempt {attempt + 1}/{self.config.max_retries})"
                 )
                 await asyncio.sleep(wait_time)
+                # 等待期间运行可能已被取消或超出预算：重试前再检查一次，不再发起新的调用
+                self._checkpoint()
 
         self._circuit_breaker.record_failure()
         raise self._classify_error(last_exception) if last_exception else LLMException("Unknown error")
@@ -498,6 +501,8 @@ class LLMEngine:
                     f"retrying in {wait_time}s (attempt {attempt + 1}/{self.config.max_retries})"
                 )
                 await asyncio.sleep(wait_time)
+                # 等待期间运行可能已被取消或超出预算：重试前再检查一次，不再发起新的调用
+                self._checkpoint()
         
         self._circuit_breaker.record_failure()
         raise self._classify_error(last_exception) if last_exception else LLMException("Unknown error")

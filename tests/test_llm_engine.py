@@ -312,3 +312,38 @@ class TestProviderStreamRetry:
         response = await engine.chat("task")
 
         assert response.content == "Hello"
+
+
+class TestRetryAndUsage:
+    async def test_cancel_during_retry_wait_stops_next_attempt(self):
+        import pytest
+
+        from fractalclaw.common.run_context import RunCancelled, RunContext
+
+        run = RunContext(run_id="r")
+
+        class _CancelThenFail(ScriptedProvider):
+            async def complete(self, messages, config, tools=None):
+                run.cancel_token.cancel()
+                return await super().complete(messages, config, tools)
+
+        provider = _CancelThenFail([RuntimeError("503 network error"), text("late")])
+        engine = LLMEngine(LLMConfig(model="m", stream=False, max_retries=2, retry_delay=0), provider=provider)
+        engine.set_run_context(run, "n")
+        # 第一次调用前运行尚未取消；调用中途被取消，随后的重试不应发出
+        with pytest.raises(RunCancelled):
+            await engine.chat("task")
+        assert provider.call_count == 1
+
+    async def test_zero_usage_is_estimated(self):
+        records = []
+        provider = ScriptedProvider(
+            [text("a reasonably long answer", usage={"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0})]
+        )
+        engine = LLMEngine(LLMConfig(model="m", stream=False, max_retries=0), provider=provider)
+        engine.set_callbacks(on_call=records.append)
+
+        await engine.chat("some task text")
+
+        assert records[0]["input_tokens"] > 0 and records[0]["output_tokens"] > 0
+        assert records[0]["usage_estimated"] is True
