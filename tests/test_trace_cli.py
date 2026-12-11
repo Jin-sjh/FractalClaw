@@ -154,6 +154,30 @@ class TestChain:
         assert out.index("Writer") < out.index("Coordinator") < out.index("Root")
         assert "调用错误次数用尽" in out
 
+    def test_event_before_attach_does_not_cut_chain(self, tmp_path):
+        # 子节点挂到父节点之前发出的事件 parent_agent_id 为空，不能让链路停在子节点
+        early = {
+            "event_type": "fallback",
+            "task_id": "t1",
+            "agent_id": "leaf",
+            "agent_name": "Writer",
+            "parent_agent_id": None,
+            "timestamp": "2026-12-10T00:00:00",
+            "metadata": {},
+        }
+        events = [
+            early,
+            _llm("leaf", "Writer", 10, 1, 0.0, parent=None),
+            _node("leaf", "Writer", False, "idle", "空转", parent="root", ts="2026-12-10T00:00:02"),
+            _node("root", "Root", False, None, "plan failed", ts="2026-12-10T00:00:03"),
+            _finished("failed"),
+        ]
+        loaded = trace_cli.load_events(_write(tmp_path / "t1_events.jsonl", events))
+
+        chain = trace_cli.failure_chain(loaded)
+        assert [link["name"] for link in chain] == ["Writer", "Root"]
+        assert trace_cli.summarize(loaded)["parents"]["leaf"] == "root"
+
     def test_earliest_failed_leaf_wins(self, tmp_path):
         events = [
             _node("b", "Late", False, "idle", "空转", parent="root", ts="2026-12-10T00:00:05"),
@@ -215,3 +239,14 @@ class TestDiff:
         diff = trace_cli.diff_runs(trace_cli.load_events(old), trace_cli.load_events(new))
         assert diff["a"]["calls"] is None
         assert diff["delta"]["calls"] is None
+
+    def test_unknown_price_is_not_zero(self, tmp_path):
+        finished = _finished("completed", 2, (100, 10), 0.0)
+        finished["metadata"]["totals"]["unknown_cost_calls"] = 2
+        a = _write(tmp_path / "a_events.jsonl", [finished])
+        b = _write(tmp_path / "b_events.jsonl", [_llm("root", "Root", 10, 1, None)])
+
+        diff = trace_cli.diff_runs(trace_cli.load_events(a), trace_cli.load_events(b))
+        assert diff["a"]["cost"] is None
+        assert diff["b"]["cost"] is None
+        assert diff["delta"]["cost"] is None

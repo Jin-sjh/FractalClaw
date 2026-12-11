@@ -89,8 +89,9 @@ def summarize(events: list[dict[str, Any]]) -> dict[str, Any]:
         agent_id = event.get("agent_id")
         if agent_id and event.get("agent_name"):
             names.setdefault(agent_id, event["agent_name"])
-        if agent_id and "parent_agent_id" in event:
-            parents.setdefault(agent_id, event.get("parent_agent_id"))
+        if agent_id and event.get("parent_agent_id"):
+            # 节点挂到父节点之前发出的事件没有父节点；取第一个非空值
+            parents.setdefault(agent_id, event["parent_agent_id"])
         if event.get("event_type") == "run_finished":
             run_status = (event.get("metadata") or {}).get("run_status")
         if event.get("event_type") != "llm_call":
@@ -183,8 +184,8 @@ def failure_chain(events: list[dict[str, Any]]) -> list[dict[str, Any]]:
             continue
         if event.get("agent_name"):
             names.setdefault(agent_id, event["agent_name"])
-        if "parent_agent_id" in event:
-            parents.setdefault(agent_id, event.get("parent_agent_id"))
+        if event.get("parent_agent_id"):
+            parents.setdefault(agent_id, event["parent_agent_id"])
 
     failed = {node_id for node_id, record in records.items() if record.get("success") is False}
     if not failed:
@@ -253,14 +254,15 @@ def run_metrics(events: list[dict[str, Any]]) -> dict[str, Any]:
         **{f: None for f in DIFF_FIELDS},
     }
     totals = finished.get("totals")
+    if not totals:
+        summary = summarize(events)
+        totals = summary["totals"] if summary["has_usage"] else None
     if totals:
         for f in _USAGE_FIELDS:
             metrics[f] = totals.get(f)
-    else:
-        summary = summarize(events)
-        if summary["has_usage"]:
-            for f in _USAGE_FIELDS:
-                metrics[f] = summary["totals"][f]
+        # 有价格未知的调用时，成本合计只是下限，对比时按未知处理，不当作 0 或完整值
+        if totals.get("unknown_cost_calls"):
+            metrics["cost"] = None
     if finished.get("elapsed") is not None:
         metrics["elapsed"] = finished["elapsed"]
     return metrics
