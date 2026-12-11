@@ -112,6 +112,39 @@ class TestStepLoop:
         assert "first step" in prompts[0]
         assert "second step" in prompts[1]
 
+    async def test_iteration_limit_stops_remaining_steps(self):
+        # I-006：迭代次数在第 1 步用完后，后面的步骤不再调用模型，
+        # 否则第 2 步回复里的工具调用不会执行，第 3 步的请求带着没有结果的工具调用，提供方返回 400
+        tool = make_fake_tool("fake", output="fake-output")
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": str(i)}) for i in range(3)] + [text("never")],
+            tools=[tool],
+            max_iterations=2,
+        )
+
+        result = await execute_self(agent, steps=["first step", "second step", "third step"])
+
+        for request in provider.calls:
+            assert_no_unanswered_tool_calls(request)
+        assert provider.call_count == 2
+        assert len(tool.calls) == 2
+        assert [m.content for m in user_messages(agent) if "second step" in m.content] == []
+        assert result.metadata["termination_reason"] == "max_iterations"
+
+
+def assert_no_unanswered_tool_calls(messages):
+    """每条带工具调用的助手消息后面，都紧跟着回应其全部调用的工具消息。"""
+    for i, message in enumerate(messages):
+        if message.role != MessageRole.ASSISTANT or not message.tool_calls:
+            continue
+        expected = {tc["id"] for tc in message.tool_calls}
+        answered = set()
+        for following in messages[i + 1:]:
+            if following.role != MessageRole.TOOL:
+                break
+            answered.add(following.tool_call_id)
+        assert expected <= answered, f"第 {i} 条消息的工具调用 {expected - answered} 没有工具结果"
+
 
 class TestWorkflowLoop:
     async def test_tool_rounds_within_a_workflow_step(self):

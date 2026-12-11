@@ -2460,6 +2460,10 @@ class BaseAgent(Agent):
         if plan_result.self_execution_steps:
             response = None
             for i, step in enumerate(plan_result.self_execution_steps):
+                # 迭代次数已用完：不再开始新的步骤。否则这一步回复里的工具调用不会执行，
+                # 下一步的请求会带着没有结果的工具调用，提供方拒绝请求（I-006）
+                if self._iteration >= self.config.max_iterations:
+                    break
                 step_prompt = f"""You are executing step {i+1}/{len(plan_result.self_execution_steps)} of the task.
 
 Original Task: {context.task}
