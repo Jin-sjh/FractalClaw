@@ -135,6 +135,45 @@ class TestWorkflowLoop:
         assert len(user_messages(agent)) == 1
         assert result.output == "workflow done"
 
+    @staticmethod
+    def _workflow(n):
+        from fractalclaw.agent.loader import WorkflowConfig, WorkflowStep
+
+        return WorkflowConfig(
+            name="wf",
+            steps=[WorkflowStep(step=i, name=f"s{i}", description="d", action="a") for i in range(1, n + 1)],
+        )
+
+    async def test_call_error_limit_ends_workflow(self):
+        # 连续三轮调用不存在的工具：节点失败并记下终止原因，后面的步骤不再执行
+        script = [tool_call("no_such_tool", {}) for _ in range(3)] + [text("step 2 output")]
+        agent, provider = make_agent(script, workflow=self._workflow(2))
+
+        result = await agent._run_workflow(AgentContext(task=TASK), [])
+
+        assert not result.success
+        assert result.metadata["termination_reason"] == "tool_error_limit"
+        assert result.error
+        assert provider.call_count == 3
+
+    async def test_idle_limit_ends_workflow(self):
+        script = [tool_call("fake", {"value": "same"}) for _ in range(3)] + [text("never")]
+        agent, provider = make_agent(script, workflow=self._workflow(1))
+
+        result = await agent._run_workflow(AgentContext(task=TASK), [])
+
+        assert not result.success
+        assert result.metadata["termination_reason"] == "idle"
+        assert provider.call_count == 3
+
+    async def test_answered_workflow_records_reason(self):
+        agent, _ = make_agent([text("one"), text("two")], workflow=self._workflow(2))
+
+        result = await agent._run_workflow(AgentContext(task=TASK), [])
+
+        assert result.success
+        assert result.metadata["termination_reason"] == "answered"
+
 
 class RequiredParams(ToolParameters):
     path: str = Field(description="必填路径")

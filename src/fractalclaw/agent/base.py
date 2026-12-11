@@ -2340,6 +2340,7 @@ class BaseAgent(Agent):
 
         step_outputs: list[str] = []
         accumulated_context = context.task
+        response = None
 
         system_prompt_section = ""
         if self.config.system_prompt:
@@ -2392,11 +2393,23 @@ class BaseAgent(Agent):
 
             accumulated_context = f"{accumulated_context}\n{step_output}"
 
+            # 调用错误或空转达到上限：节点到此结束，后面的步骤不再执行
+            if self._loop_stop_reason is not None:
+                break
+
         final_output = step_outputs[-1].split("] ", 1)[-1] if step_outputs else ""
+
+        if self._loop_stop_reason is not None:
+            termination_reason = self._loop_stop_reason
+        elif response is not None and response.tool_calls:
+            termination_reason = TERMINATION_MAX_ITERATIONS
+        else:
+            termination_reason = TERMINATION_ANSWERED
+        loop_error = _LOOP_STOP_ERRORS.get(termination_reason)
 
         if self.config.enable_reflection:
             reflection = await self._reflect(AgentResult(
-                success=True,
+                success=loop_error is None,
                 output=final_output,
                 tool_calls=tool_history,
                 iterations=self._iteration,
@@ -2412,12 +2425,14 @@ class BaseAgent(Agent):
             )
 
         return AgentResult(
-            success=True,
+            success=loop_error is None,
             output=final_output,
             tool_calls=tool_history,
             iterations=self._iteration,
+            error=loop_error,
             metadata={
                 "execution_mode": "workflow",
+                "termination_reason": termination_reason,
                 "workflow_name": workflow.name,
                 "workflow_steps": len(workflow.steps),
                 "all_step_outputs": step_outputs,
