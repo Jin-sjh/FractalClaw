@@ -1,0 +1,664 @@
+# 基线任务集 v2（草案）
+#
+# 状态：草案，待用户确认。起草于 2026-12-11。
+# 为什么要 v2：v1（baseline.yaml）上小模型 8/8 全部通过，区分不出强弱模型，CP1 判定任务集太简单。
+# 加难的方式：
+#   1. 规格里写明容易出错的边界（优先级与结合性、过期与淘汰的先后、预发布版本排序、显示宽度等），
+#      验收条件专门测这些边界。模型看不到验收条件，只能靠读懂规格。
+#   2. 加入找错修复：给出有缺陷的代码，要求按规格修好。
+#   3. 加入推理陷阱：调研类任务的材料里有撤销、改名、新增等干扰，要求输出净效果。
+# 验收条件都是确定性的：文件存在且内容匹配，或在产物目录中运行一条 python 命令且退出码为 0。
+# 每条任务都用参考实现验证过：参考实现全部通过；常见的错误写法至少有一条验收条件失败。
+# 划分：dev 8 个、holdout 4 个。holdout 不参与之后的提示词和默认值调优，只在报告结果时使用。
+# 写法约束（避免命令拆分出错）：python -c 的代码只用单引号，不用双引号和连续两个反斜杠；
+# 非 ASCII 字符在代码里写成 \u 转义。
+
+name: baseline-v2
+tasks:
+  # ---------------- dev ----------------
+  - id: expr-eval
+    split: dev
+    category: project
+    task: |
+      创建 calc_expr.py，提供函数 evaluate(expr)，计算算术表达式字符串的值。要求：
+      - 数字是整数（如 12）或带小数点的数（如 2.5）。整数运算的结果保持 int，/ 是真除法。
+      - 支持二元运算符 + - * / **、一元正负号（可以连续出现，如 --2）、括号，任意空白。
+      - 优先级和结合性与 Python 相同：** 最高且右结合（2 ** 3 ** 2 等于 512）；
+        一元正负号的优先级低于其左侧的 **（-2 ** 2 等于 -4），但 ** 的右操作数可以带一元符号（2 ** -1 等于 0.5）；
+        然后是 * /，最后是 + -，二者都左结合。
+      - 语法错误（空串、括号不匹配、空括号、缺少操作数、两个数相邻、非法字符等）抛出 ValueError；
+        除以 0 抛出 ZeroDivisionError。
+      - 不得使用 eval、exec、compile 或 ast 模块，需要自己写词法和语法分析。
+      只用标准库，只需创建文件，不要启动任何服务。
+    checks:
+      - file: calc_expr.py
+        pattern: "def evaluate"
+      - command: |-
+          python -c "
+          import re
+          src = open('calc_expr.py', encoding='utf-8').read()
+          assert not re.search(r'(?<![\w.])(eval|exec|compile)\s*\(', src), 'eval/exec/compile used'
+          assert not re.search(r'^\s*(import\s+ast|from\s+ast\s+import)', src, re.M), 'ast used'
+          "
+      - command: |-
+          python -c "
+          from calc_expr import evaluate as e
+          cases = [('1 + 2 * 3', 7), ('(1 + 2) * 3', 9), ('2 ** 3 ** 2', 512), ('-2 ** 2', -4),
+                   ('2 ** -1', 0.5), ('7 / 2', 3.5), ('10 - 4 - 3', 3), ('8 / 4 / 2', 1.0),
+                   ('1 - -2', 3), ('--2', 2), (' 2.5*4 ', 10.0), ('(((7)))', 7), ('-(2 + 3) * 2', -10),
+                   ('2 * -3 ** 2', -18), ('100', 100)]
+          for text, want in cases:
+              got = e(text)
+              assert got == want, (text, got, want)
+          assert type(e('1 + 2 * 3')) is int, 'int result expected'
+          "
+      - command: |-
+          python -c "
+          from calc_expr import evaluate as e
+          def raises(exc, text):
+              try:
+                  e(text)
+              except exc:
+                  return True
+              except Exception:
+                  return False
+              return False
+          for bad in ['', '   ', '1 +', '(1 + 2', '1 + 2)', '()', '2 3', '1 + * 2', '3 $ 4', '* 2', '1 2 + 3']:
+              assert raises(ValueError, bad), repr(bad)
+          assert raises(ZeroDivisionError, '1 / 0')
+          assert raises(ZeroDivisionError, '1 / (2 - 2)')
+          "
+
+  - id: ttl-lru-cache
+    split: dev
+    category: project
+    task: |
+      创建 ttlcache.py，提供类 TTLCache(capacity, ttl, clock=time.monotonic)，一个带过期时间的 LRU 缓存：
+      - clock 是返回当前时间（秒）的函数，测试时会传入可控的时钟。
+      - put(key, value)：写入。键已存在时更新值，重新计时，并视为最近使用。
+      - get(key, default=None)：键存在且未过期时返回值，并把该键标记为最近使用（不重新计时）；
+        不存在或已过期时返回 default，已过期的条目同时删除。
+      - 在时刻 t 写入的条目，当 clock() >= t + ttl 时过期。
+      - 写入新键而缓存已满时：先删除所有已过期的条目；如果仍然满，再淘汰最久未使用的条目。
+      - __len__ 返回未过期条目的数量；__contains__ 判断键是否存在且未过期，不改变使用顺序。
+      - capacity 小于 1 或 ttl 不大于 0 时抛出 ValueError。
+      只用标准库。
+    checks:
+      - file: ttlcache.py
+        pattern: "class TTLCache"
+      - command: |-
+          python -c "
+          from ttlcache import TTLCache
+          now = [0.0]
+          c = TTLCache(2, 10, clock=lambda: now[0])
+          c.put('a', 1); c.put('b', 2)
+          assert c.get('a') == 1
+          c.put('c', 3)
+          assert 'b' not in c and 'a' in c and 'c' in c and len(c) == 2
+          c2 = TTLCache(2, 10, clock=lambda: now[0])
+          c2.put('a', 1); c2.put('b', 2)
+          assert 'a' in c2
+          c2.put('c', 3)
+          assert 'a' not in c2 and 'b' in c2, 'contains must not refresh recency'
+          "
+      - command: |-
+          python -c "
+          from ttlcache import TTLCache
+          now = [0.0]
+          c = TTLCache(2, 10, clock=lambda: now[0])
+          c.put('a', 1)
+          now[0] = 5; c.put('b', 2)
+          now[0] = 9; assert c.get('a') == 1
+          now[0] = 10
+          assert 'a' not in c and 'b' in c and len(c) == 1, 'expiry at exactly t + ttl; get does not reset timer'
+          assert c.get('a', 'x') == 'x'
+          c.put('c', 3)
+          assert 'b' in c and 'c' in c
+          now[0] = 15
+          assert 'b' not in c and len(c) == 1
+          "
+      - command: |-
+          python -c "
+          from ttlcache import TTLCache
+          now = [0.0]
+          c = TTLCache(3, 10, clock=lambda: now[0])
+          c.put('a', 1)
+          now[0] = 8; c.put('a', 2)
+          now[0] = 15; assert c.get('a') == 2, 'put resets timer'
+          now[0] = 18; assert c.get('a') is None
+          d = TTLCache(2, 10, clock=lambda: now[0])
+          now[0] = 100; d.put('a', 1)
+          now[0] = 101; d.put('b', 2)
+          now[0] = 102; d.get('a')
+          now[0] = 110.5
+          d.put('c', 3)
+          assert 'b' in d and 'c' in d, 'expired entries are removed before LRU eviction'
+          "
+      - command: |-
+          python -c "
+          from ttlcache import TTLCache
+          def raises(f):
+              try:
+                  f()
+              except ValueError:
+                  return True
+              return False
+          assert raises(lambda: TTLCache(0, 1))
+          assert raises(lambda: TTLCache(1, 0))
+          assert raises(lambda: TTLCache(1, -1))
+          c = TTLCache(1, 100)
+          c.put('k', 'v')
+          assert c.get('k') == 'v'
+          "
+
+  - id: free-slots
+    split: dev
+    category: project
+    task: |
+      创建 schedule.py，提供函数 free_slots(busy, day_start, day_end, min_minutes)，找出所有人共同的空闲时间：
+      - busy 是字典 {人名: [(开始, 结束), ...]}，时间是 'HH:MM' 字符串，区间左闭右开。
+        区间可能无序、互相重叠，也可能部分落在 [day_start, day_end) 之外。
+      - 返回 [(开始, 结束), ...]，时间同样是 'HH:MM' 字符串，按时间排序，只保留长度不少于 min_minutes 分钟的时间段。
+        首尾相接或重叠的忙碌区间视为连续，例如 09:00-10:00 与 10:00-11:00 之间没有空闲。
+      - 时间必须是两位小时、两位分钟，合法范围是 00:00 到 24:00（24 点只能写作 24:00）。
+        格式不合法，或忙碌区间的结束不晚于开始，抛出 ValueError。
+      只用标准库。
+    checks:
+      - file: schedule.py
+        pattern: "def free_slots"
+      - command: |-
+          python -c "
+          from schedule import free_slots as f
+          busy = {'a': [('10:00', '11:00'), ('09:00', '10:00')], 'b': [('13:00', '14:30'), ('10:30', '12:00')]}
+          assert f(busy, '08:00', '18:00', 30) == [('08:00', '09:00'), ('12:00', '13:00'), ('14:30', '18:00')]
+          assert f({'a': [('08:20', '12:00')]}, '08:00', '12:30', 30) == [('12:00', '12:30')]
+          assert f({'a': [('07:00', '08:30'), ('17:30', '19:00')]}, '08:00', '18:00', 0) == [('08:30', '17:30')]
+          assert f({}, '09:00', '17:00', 60) == [('09:00', '17:00')]
+          assert f({'a': []}, '09:00', '17:00', 60) == [('09:00', '17:00')]
+          assert f({'a': [('06:00', '20:00')]}, '09:00', '17:00', 1) == []
+          assert f({'a': [('22:00', '24:00')]}, '20:00', '24:00', 60) == [('20:00', '22:00')]
+          assert f({'a': [('09:00', '09:30')], 'b': [('09:15', '10:00')]}, '09:00', '11:00', 30) == [('10:00', '11:00')]
+          assert f({'a': [('09:00', '12:00')], 'b': [('10:00', '11:00')]}, '08:00', '13:00', 0) == [('08:00', '09:00'), ('12:00', '13:00')]
+          "
+      - command: |-
+          python -c "
+          from schedule import free_slots as f
+          def raises(busy, start='08:00', end='18:00'):
+              try:
+                  f(busy, start, end, 0)
+              except ValueError:
+                  return True
+              return False
+          assert raises({'a': [('10:00', '09:00')]})
+          assert raises({'a': [('10:00', '10:00')]})
+          assert raises({'a': [('9:00', '10:00')]})
+          assert raises({'a': [('12:60', '13:00')]})
+          assert raises({'a': [('25:00', '26:00')]})
+          assert raises({'a': [('23:00', '24:30')]})
+          assert raises({}, start='8:00')
+          "
+
+  - id: semver
+    split: dev
+    category: project
+    task: |
+      创建 semver.py，按语义化版本 2.0.0 实现：
+      - is_valid(s)：版本格式为 MAJOR.MINOR.PATCH[-PRERELEASE][+BUILD]。三个数字不能有前导零（0 本身可以）；
+        PRERELEASE 和 BUILD 是以点分隔的标识，每个标识非空，只含 [0-9A-Za-z-]；
+        PRERELEASE 中的纯数字标识不能有前导零，BUILD 中允许。字符串前后不允许有空白或前缀 v。
+      - compare(a, b)：返回 -1、0 或 1。先按数值比较三个数字；带预发布的版本低于不带的；
+        两个预发布逐个标识比较：纯数字标识按数值比较，其余按 ASCII 比较，纯数字标识低于非纯数字标识，
+        前面的标识都相同时标识更多的更高。BUILD 不参与比较。
+      - satisfies(version, range_expr)：范围由 || 分隔的若干组组成，满足任一组即可；每组由空格分隔的若干比较器组成，需同时满足。
+        比较器：>=、>、<=、<、= 加版本号，或只写版本号（等于）；
+        ^1.2.3 等价于 >=1.2.3 <2.0.0，^0.2.3 等价于 >=0.2.3 <0.3.0，^0.0.3 等价于 >=0.0.3 <0.0.4；
+        ~1.2.3 等价于 >=1.2.3 <1.3.0。比较时预发布版本按 compare 的规则正常比较。
+      - max_satisfying(versions, range_expr)：返回列表中满足范围的最高版本（原字符串），没有则返回 None；跳过不合法的版本。
+      compare 和 satisfies 遇到不合法的版本抛出 ValueError。只用标准库。
+    checks:
+      - file: semver.py
+        pattern: "def compare"
+      - command: |-
+          python -c "
+          from semver import compare
+          chain = ['1.0.0-alpha', '1.0.0-alpha.1', '1.0.0-alpha.beta', '1.0.0-beta', '1.0.0-beta.2',
+                   '1.0.0-beta.11', '1.0.0-rc.1', '1.0.0', '1.0.1', '1.9.0', '1.10.0', '2.0.0']
+          for lo, hi in zip(chain, chain[1:]):
+              assert compare(lo, hi) == -1, (lo, hi)
+              assert compare(hi, lo) == 1, (hi, lo)
+          assert compare('1.0.0+build.1', '1.0.0+other') == 0
+          assert compare('1.0.0-1', '1.0.0-a') == -1
+          assert compare('1.0.0-alpha.10', '1.0.0-alpha.9') == 1
+          assert compare('1.0.0-alpha', '1.0.0-alpha') == 0
+          "
+      - command: |-
+          python -c "
+          from semver import is_valid, compare
+          for good in ['0.0.0', '1.2.3-0.a-b', '1.2.3+001', '1.2.3-alpha+exp.sha.5114f85', '10.20.30', '1.0.0-0A.is.legal']:
+              assert is_valid(good), good
+          for bad in ['01.2.3', '1.02.3', '1.2', '1.2.3-', '1.2.3-01', '1.2.3+', '1.2.3-a..b', 'v1.2.3', ' 1.2.3', '1.2.3.4', '1.2.3-a_b', '']:
+              assert not is_valid(bad), bad
+          try:
+              compare('1.2', '1.2.3')
+          except ValueError:
+              pass
+          else:
+              raise SystemExit('compare must reject invalid versions')
+          "
+      - command: |-
+          python -c "
+          from semver import satisfies as s, max_satisfying as m
+          yes = [('1.5.0', '^1.2.3'), ('0.2.9', '^0.2.3'), ('0.0.3', '^0.0.3'), ('1.2.9', '~1.2.3'),
+                 ('1.2.3', '1.2.3'), ('1.5.0', '>=1.0.0 <2.0.0'), ('3.1.0', '>=1.0.0 <2.0.0 || >=3.0.0'),
+                 ('1.0.0', '<=1.0.0'), ('1.2.3', '=1.2.3')]
+          no = [('2.0.0', '^1.2.3'), ('0.3.0', '^0.2.3'), ('0.0.4', '^0.0.3'), ('1.3.0', '~1.2.3'),
+                ('1.2.4', '=1.2.3'), ('2.5.0', '>=1.0.0 <2.0.0 || >=3.0.0'), ('1.0.0', '>1.0.0'), ('1.2.2', '^1.2.3')]
+          for v, r in yes:
+              assert s(v, r), (v, r)
+          for v, r in no:
+              assert not s(v, r), (v, r)
+          assert m(['1.2.3', '1.3.0', '2.0.0', '1.10.1', 'bad', '1.10.1-rc.1', '1.9.9'], '^1.2.0') == '1.10.1'
+          assert m(['1.0.0'], '^2.0.0') is None
+          try:
+              s('1.2', '^1.0.0')
+          except ValueError:
+              pass
+          else:
+              raise SystemExit('satisfies must reject invalid versions')
+          "
+
+  - id: ledger-fix
+    split: dev
+    category: bugfix
+    task: |
+      下面的 ledger.py 有若干缺陷。请创建 ledger.py，保留类名和方法名，按后面的规格修好所有缺陷，并实现 statement。
+
+      ```python
+      class Ledger:
+          def __init__(self):
+              self.balances = {}
+              self.history = []
+
+          def deposit(self, account, amount):
+              if amount < 0:
+                  raise ValueError('amount must be positive')
+              self.balances[account] = self.balances.get(account, 0) + amount
+              self.history.append(('deposit', account, amount))
+
+          def withdraw(self, account, amount):
+              if self.balances.get(account, 0) < amount:
+                  raise ValueError('insufficient funds')
+              self.balances[account] -= amount
+              self.history.append(('withdraw', account, amount))
+
+          def transfer(self, src, dst, amount):
+              self.withdraw(src, amount)
+              self.deposit(dst, amount)
+              self.history.append(('transfer', src, dst, amount))
+
+          def balance(self, account):
+              return self.balances[account]
+
+          def statement(self, account):
+              raise NotImplementedError
+      ```
+
+      规格：
+      - 金额用 decimal.Decimal 精确计算。参数 amount 可以是 int、str 或 Decimal；传入 float 抛出 TypeError。
+      - 金额必须大于 0，否则抛出 ValueError（存款、取款、转账都一样）。
+      - 余额不足抛出 ValueError，且不改变任何余额和历史记录。
+      - transfer 是原子的：失败时余额和历史都不变；src 与 dst 相同抛出 ValueError；
+        一次成功的转账在 history 里只记一条 ('transfer', src, dst, amount)。
+      - deposit 和 withdraw 在 history 里分别记 ('deposit', account, amount) 和 ('withdraw', account, amount)，amount 为 Decimal。
+      - balance(account)：未知账户返回 Decimal('0')。
+      - statement(account)：按时间顺序返回与该账户有关的记录，每条为 (类型, 带符号的 Decimal 金额)：
+        存款为正，取款为负，转出为负，转入为正。
+    checks:
+      - file: ledger.py
+        pattern: "class Ledger"
+      - command: |-
+          python -c "
+          from decimal import Decimal as D
+          from ledger import Ledger
+          l = Ledger()
+          l.deposit('a', '10.10'); l.deposit('a', D('0.20')); l.deposit('a', 1)
+          assert l.balance('a') == D('11.30'), l.balance('a')
+          assert isinstance(l.balance('a'), D)
+          assert l.balance('nobody') == D('0') and isinstance(l.balance('nobody'), D)
+          assert l.history[0] == ('deposit', 'a', D('10.10'))
+          try:
+              l.deposit('a', 0.1)
+          except TypeError:
+              pass
+          else:
+              raise SystemExit('float must raise TypeError')
+          "
+      - command: |-
+          python -c "
+          from decimal import Decimal as D
+          from ledger import Ledger
+          l = Ledger(); l.deposit('a', '5')
+          def raises(f):
+              try:
+                  f()
+              except ValueError:
+                  return True
+              return False
+          for f in [lambda: l.deposit('a', 0), lambda: l.deposit('a', '-1'), lambda: l.withdraw('a', '-5'),
+                    lambda: l.withdraw('a', 0), lambda: l.transfer('a', 'b', 0), lambda: l.transfer('a', 'b', '-1')]:
+              before = (dict(l.balances), list(l.history))
+              assert raises(f)
+              assert (dict(l.balances), list(l.history)) == before
+          assert l.balance('a') == D('5')
+          before = (dict(l.balances), list(l.history))
+          assert raises(lambda: l.withdraw('a', '5.01'))
+          assert (dict(l.balances), list(l.history)) == before
+          "
+      - command: |-
+          python -c "
+          from decimal import Decimal as D
+          from ledger import Ledger
+          l = Ledger(); l.deposit('a', '10.10'); l.deposit('a', '0.20')
+          n = len(l.history)
+          l.transfer('a', 'b', '0.30')
+          assert l.balance('a') == D('10.00') and l.balance('b') == D('0.30')
+          assert len(l.history) == n + 1 and l.history[-1] == ('transfer', 'a', 'b', D('0.30'))
+          before = (dict(l.balances), list(l.history))
+          for src, dst, amt in [('b', 'a', '1'), ('a', 'a', '1'), ('zz', 'a', '1')]:
+              try:
+                  l.transfer(src, dst, amt)
+              except ValueError:
+                  pass
+              else:
+                  raise SystemExit('transfer should fail: %s %s %s' % (src, dst, amt))
+              assert (dict(l.balances), list(l.history)) == before
+          l.withdraw('b', '0.10')
+          assert l.statement('a') == [('deposit', D('10.10')), ('deposit', D('0.20')), ('transfer', D('-0.30'))]
+          assert l.statement('b') == [('transfer', D('0.30')), ('withdraw', D('-0.10'))]
+          assert l.statement('nobody') == []
+          "
+
+  - id: build-order
+    split: dev
+    category: project
+    task: |
+      创建 deps.py，提供：
+      - 异常类 CycleError(Exception)，属性 cycle 是组成依赖环的节点列表，首尾是同一个节点，
+        列表中每个节点都依赖它的下一个节点，例如 ['a', 'b', 'c', 'a'] 表示 a 依赖 b、b 依赖 c、c 依赖 a。
+      - build_order(targets, deps)：deps 是 {节点: [它直接依赖的节点, ...]}，不在 deps 键中的节点视为没有依赖。
+        返回构建 targets 所需的全部节点（含间接依赖）组成的列表，每个节点排在它依赖的所有节点之后；
+        同时有多个节点可以排时，取名字字典序最小的。构建 targets 用不到的节点不出现在结果中，结果中没有重复。
+        从 targets 出发能到达的部分有环时抛出 CycleError；到达不了的环不影响结果。
+      只用标准库。
+    checks:
+      - file: deps.py
+        pattern: "class CycleError"
+      - command: |-
+          python -c "
+          from deps import build_order as b
+          deps = {'app': ['lib', 'utils'], 'lib': ['core'], 'utils': ['core'], 'core': [], 'tests': ['app', 'mock'], 'mock': []}
+          assert b(['app'], deps) == ['core', 'lib', 'utils', 'app'], b(['app'], deps)
+          assert b(['tests'], deps) == ['core', 'lib', 'mock', 'utils', 'app', 'tests'], b(['tests'], deps)
+          assert b(['mock', 'core'], deps) == ['core', 'mock']
+          assert b(['app', 'app', 'lib'], deps) == ['core', 'lib', 'utils', 'app']
+          assert b(['x'], {'x': ['y']}) == ['y', 'x']
+          assert b(['a'], {'a': ['b'], 'b': [], 'c': ['d'], 'd': ['c']}) == ['b', 'a']
+          assert b(['z', 'a'], {'z': ['m'], 'a': ['m'], 'm': []}) == ['m', 'a', 'z']
+          "
+      - command: |-
+          python -c "
+          from deps import build_order, CycleError
+          def cycle_of(targets, deps):
+              try:
+                  build_order(targets, deps)
+              except CycleError as e:
+                  return e.cycle
+              raise SystemExit('expected CycleError for %r' % (targets,))
+          deps = {'a': ['b'], 'b': ['c'], 'c': ['a'], 'root': ['a']}
+          cyc = cycle_of(['root'], deps)
+          assert cyc[0] == cyc[-1] and set(cyc[:-1]) == {'a', 'b', 'c'} and len(cyc) == 4, cyc
+          for x, y in zip(cyc, cyc[1:]):
+              assert y in deps[x], (x, y)
+          assert cycle_of(['a'], {'a': ['a']}) == ['a', 'a']
+          deps2 = {'s': ['p', 'q'], 'p': [], 'q': ['r'], 'r': ['q']}
+          cyc2 = cycle_of(['s'], deps2)
+          assert cyc2 in (['q', 'r', 'q'], ['r', 'q', 'r']), cyc2
+          "
+
+  - id: cjk-table
+    split: dev
+    category: project
+    task: |
+      创建 table.py，提供函数 render(headers, rows, align=None)，把数据渲染成 Markdown 表格并返回字符串：
+      - 行之间用 '\n' 分隔，最后一行后面没有换行。第一行是表头，第二行是分隔行，之后每行一条数据。
+      - 单元格的值用 str() 转换。每列的宽度是该列所有单元格（含表头）显示宽度的最大值，且至少为 3。
+        显示宽度：unicodedata.east_asian_width 为 'W' 或 'F' 的字符算 2，其余字符算 1。
+      - 每行以 '|' 开头和结尾，单元格之间用 '|' 分隔，每个单元格左右各留一个空格，内容按对齐方式补空格到列宽。
+      - 分隔行每列是“列宽 + 2”个 '-'：右对齐的列把最后一个 '-' 换成 ':'，居中的列把第一个和最后一个都换成 ':'，左对齐不变。
+      - align 是与列数等长的列表，元素为 'l'、'r' 或 'c'，默认全部左对齐。居中时左侧补 (差值 // 2) 个空格，其余补在右侧。
+      - 某行的单元格数与表头不同，或 align 的长度与表头不同，抛出 ValueError。
+      例如 render(['名称', '数量'], [['苹果', 12]], ['l', 'r']) 返回（每行之间是换行符）：
+      | 名称 | 数量 |
+      |------|-----:|
+      | 苹果 |   12 |
+      只用标准库。
+    checks:
+      - file: table.py
+        pattern: "def render"
+      - command: |-
+          python -c "
+          from table import render
+          got = render(['名称', '数量'], [['苹果', 12]], ['l', 'r'])
+          want = '| 名称 | 数量 |\n|------|-----:|\n| 苹果 |   12 |'
+          assert got == want, repr(got)
+          got = render(['id', 'name', 'qty'], [[1, '香蕉牛奶', 3], [22, 'tea', 140]], ['r', 'c', 'l'])
+          want = ('|  id |   name   | qty |\n'
+                  '|----:|:--------:|-----|\n'
+                  '|   1 | 香蕉牛奶 | 3   |\n'
+                  '|  22 |   tea    | 140 |')
+          assert got == want, repr(got)
+          "
+      - command: |-
+          python -c "
+          from table import render
+          got = render(['a', 'b'], [])
+          assert got == '| a   | b   |\n|-----|-----|', repr(got)
+          got = render(['k'], [['ＡＢ'], ['x']], ['c'])
+          assert got == '|  k   |\n|:----:|\n| ＡＢ |\n|  x   |', repr(got)
+          for args in [(['a', 'b'], [[1]]), (['a'], [[1, 2]]), (['a', 'b'], [[1, 2]], ['l'])]:
+              try:
+                  render(*args)
+              except ValueError:
+                  pass
+              else:
+                  raise SystemExit('expected ValueError for %r' % (args,))
+          assert not render(['a'], [[1]]).endswith('\n')
+          "
+
+  - id: upgrade-impact
+    split: dev
+    category: research
+    task: |
+      一个项目目前使用某库的 v2.9，打算直接升级到 v4.0。v2.9 中已有的接口只有 load_profile、save_profile、legacy_sync。
+      阅读下面从 v3.0 到 v4.0 的更新日志，分析这次升级对调用方的净影响，写入 upgrade.json（UTF-8），格式为：
+      {"breaking": [{"api": 接口名, "kind": 类型, "detail": 中文说明}, ...],
+       "unaffected": [接口名, ...],
+       "added": [接口名, ...]}
+      - breaking：从 v2.9 升级到 v4.0 后，调用方必须修改代码的接口，按 api 字母序排列。
+        kind 取 "removed"（被删除）、"signature"（参数不兼容）、"return"（返回值不兼容）或 "renamed"（改名）。
+      - unaffected：v2.9 中已有、升级后调用方无需修改的接口，按字母序。
+      - added：v4.0 中存在、v2.9 中没有的接口，按字母序，使用 v4.0 中的名称。
+      注意日志中后来的版本可能撤销或修改前面的变更，要看最终效果。
+
+      更新日志：
+      - v3.0：新增接口 export_csv 和 sync_all。
+      - v3.0：不兼容：load_profile 不再接受 dict，只接受文件路径。
+      - v3.1：废弃 legacy_sync（仍可用，计划在 v4.0 删除）。
+      - v3.1：export_csv 新增可选参数 delimiter，默认值不变。
+      - v3.2：撤销 v3.0 对 load_profile 的修改，重新接受 dict。
+      - v3.2：不兼容：save_profile 的返回值从 bool 改为 Path 对象。
+      - v4.0：删除 legacy_sync。
+      - v4.0：不兼容：sync_all 改名为 sync，旧名称不再可用。
+      - v4.0：修复 export_csv 在空表上崩溃的问题。
+    checks:
+      - file: upgrade.json
+      - command: |-
+          python -c "
+          import json
+          data = json.load(open('upgrade.json', encoding='utf-8'))
+          breaking = data['breaking']
+          assert [b['api'] for b in breaking] == ['legacy_sync', 'save_profile'], breaking
+          assert {b['api']: b['kind'] for b in breaking} == {'legacy_sync': 'removed', 'save_profile': 'return'}
+          assert all(isinstance(b.get('detail'), str) and b['detail'].strip() for b in breaking)
+          assert data['unaffected'] == ['load_profile'], data['unaffected']
+          assert data['added'] == ['export_csv', 'sync'], data['added']
+          "
+
+  # ---------------- holdout ----------------
+  - id: roman-strict
+    split: holdout
+    category: project
+    task: |
+      创建 roman.py，提供：
+      - to_roman(n)：把 1 到 3999 的整数转为罗马数字（大写，标准写法，如 4 为 IV、1994 为 MCMXCIV）；
+        超出范围或不是 int（bool 也不算）时抛出 ValueError。
+      - from_roman(s)：把罗马数字转回整数。只接受标准写法：大写、每个值只有唯一合法写法
+        （如 IIII、IC、VX、IIV、MMMM、小写和空串都不合法），不合法时抛出 ValueError。
+      只用标准库。
+    checks:
+      - file: roman.py
+        pattern: "def from_roman"
+      - command: |-
+          python -c "
+          from roman import to_roman, from_roman
+          assert to_roman(4) == 'IV' and to_roman(1994) == 'MCMXCIV' and to_roman(3999) == 'MMMCMXCIX'
+          for n in range(1, 4000):
+              assert from_roman(to_roman(n)) == n, n
+          "
+      - command: |-
+          python -c "
+          from roman import to_roman, from_roman
+          def raises(f, x):
+              try:
+                  f(x)
+              except ValueError:
+                  return True
+              return False
+          for bad in [0, -1, 4000, 2.0, True, '5']:
+              assert raises(to_roman, bad), bad
+          for bad in ['', 'IIII', 'IC', 'VX', 'IIV', 'MMMM', 'iv', 'XM', 'VV', 'LL', 'DD', 'IXIX', 'CMM', 'XCX', 'IL', 'ABC', ' IV']:
+              assert raises(from_roman, bad), bad
+          "
+
+  - id: sales-report
+    split: holdout
+    category: project
+    task: |
+      创建 sales.py，提供函数 summarize(path)：读取 UTF-8 编码、带表头 region,product,amount 的 CSV 文件
+      （字段可能带引号并包含逗号；可能有空行，空行跳过）。
+      - amount 是十进制数字字符串，可以带千位分隔符（如 "1,234.50"）。用 decimal.Decimal 计算。
+      - 按 region 汇总金额，金额按四舍五入（ROUND_HALF_UP）保留两位小数，转为字符串（如 '1234.50'）。
+      - 返回 [(region, 金额字符串), ...]，按保留两位小数后的金额从大到小排列，金额相同时按 region 字母序。
+      - 某行的 amount 不合法时抛出 ValueError，消息中包含文件中的行号，写作 'line N'（表头是第 1 行，空行也计入行号）。
+      只用标准库。
+    checks:
+      - file: sales.py
+        pattern: "def summarize"
+      - command: |-
+          python -c "
+          from sales import summarize
+          open('_s1.csv', 'w', encoding='utf-8', newline='').write(
+              'region,product,amount\n'
+              'north,\x22widget, large\x22,\x221,234.50\x22\n'
+              '\n'
+              'south,gadget,10.005\n'
+              'north,gizmo,0.004\n'
+              'east,thing,99.99\n'
+              'south,widget,1224.49\n'
+              'west,thing,1234.50\n')
+          got = summarize('_s1.csv')
+          assert got == [('north', '1234.50'), ('south', '1234.50'), ('west', '1234.50'), ('east', '99.99')], got
+          "
+      - command: |-
+          python -c "
+          from sales import summarize
+          open('_s2.csv', 'w', encoding='utf-8', newline='').write(
+              'region,product,amount\n'
+              'a,x,0.125\n'
+              'b,x,0.115\n'
+              'c,x,2\n')
+          assert summarize('_s2.csv') == [('c', '2.00'), ('a', '0.13'), ('b', '0.12')], summarize('_s2.csv')
+          open('_s3.csv', 'w', encoding='utf-8', newline='').write(
+              'region,product,amount\n'
+              'a,x,1\n'
+              '\n'
+              'b,x,abc\n')
+          try:
+              summarize('_s3.csv')
+          except ValueError as e:
+              assert 'line 4' in str(e), str(e)
+          else:
+              raise SystemExit('expected ValueError')
+          "
+
+  - id: path-normalize
+    split: holdout
+    category: project
+    task: |
+      创建 pathnorm.py，提供函数 normalize(path)，规范化 POSIX 风格的路径字符串：
+      - 连续的多个 '/' 视为一个；去掉 '.' 段；'..' 抵消它前面的一个普通段。
+      - 绝对路径（以 '/' 开头）中超出根目录的 '..' 直接丢弃；相对路径中无法抵消的 '..' 保留在开头。
+      - 结果去掉末尾的 '/'，但根目录本身是 '/'；结果为空的相对路径返回 '.'。
+      - 不得使用 os.path、posixpath 或 pathlib。
+      只用标准库。
+    checks:
+      - file: pathnorm.py
+        pattern: "def normalize"
+      - command: |-
+          python -c "
+          import re
+          src = open('pathnorm.py', encoding='utf-8').read()
+          assert not re.search(r'\bos\.path\b|\bposixpath\b|\bpathlib\b|from\s+os\s+import\s+path', src)
+          from pathnorm import normalize as n
+          cases = {'/a/b/../c': '/a/c', 'a/./b/': 'a/b', '//a//b': '/a/b', '/../a': '/a', '/..': '/', '/': '/',
+                   '../a/../../b': '../../b', 'a/..': '.', '': '.', '.': '.', './': '.', 'a/b/../../..': '..',
+                   '/a/./b/./../c/': '/a/c', '///': '/', 'a//b/./c/..': 'a/b', '../..': '../..', '..a/b': '..a/b',
+                   'a/...': 'a/...', '/a/b/c/../../../../d': '/d'}
+          for src_path, want in cases.items():
+              got = n(src_path)
+              assert got == want, (src_path, got, want)
+          "
+
+  - id: queue-decision
+    split: holdout
+    category: research
+    task: |
+      团队要选一个消息队列，阅读下面的材料，把结论写入 decision.json（UTF-8），格式为：
+      {"choice": 方案字母, "rejected": {方案字母: 理由, ...}}
+      rejected 列出其余每个方案没有被选中的理由；因违反硬性约束被否决的，理由中写明违反的约束编号，写作“约束1”这样的形式。
+
+      硬性约束：
+      1. 消息至少投递一次，不能丢消息。
+      2. 运维只有 1 人，不能自建依赖 ZooKeeper 的集群。
+      3. 单条消息最大 2 MB，必须能完整投递。
+      在满足全部硬性约束的方案中，选成本最低的。
+
+      方案：
+      - X：吞吐最高，需要自建集群并依赖 ZooKeeper；至少一次投递；单条上限 10 MB；软件免费。
+      - Y：托管服务；至少一次投递；单条上限 256 KB；成本最低的托管方案之一。
+      - Z：托管服务；至少一次投递；单条上限 4 MB；成本比 Y 高 30%。
+      - V：托管服务；至少一次投递；单条上限 2 MB；成本比 Z 高 10%。
+      - W：托管服务；最多一次投递；单条上限 8 MB；所有方案中最便宜。
+    checks:
+      - file: decision.json
+      - command: |-
+          python -c "
+          import json
+          d = json.load(open('decision.json', encoding='utf-8'))
+          assert d['choice'] == 'Z', d['choice']
+          r = d['rejected']
+          assert set(r) == {'X', 'Y', 'V', 'W'}, set(r)
+          assert '约束2' in r['X'], r['X']
+          assert '约束3' in r['Y'], r['Y']
+          assert '约束1' in r['W'], r['W']
+          "

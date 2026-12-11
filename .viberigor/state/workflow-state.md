@@ -7,7 +7,7 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 4（补做真实模型的端到端运行和三组基线，CP0、CP1）
 - 分支：main
-- 当前阶段与步骤：S4-4 已完成（I-006 已修）；CP1 未通过，待重选任务集
+- 当前阶段与步骤：S4-5 任务集 v2 草案待确认；CP1 未通过
 - 当前需求及其目录：无。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
@@ -199,4 +199,4 @@
 | S4-2 | 10.1 / CP0 | 当前提交上用真实模型跑一次端到端，记录追踪汇总、检查无密钥明文和配置快照 | vr-verification-before-completion | 已完成 | `fractal task` 在 Git Bash 下意图分析后崩溃（I-005，已调用一次模型，未进入执行），改用 `python -m experiments.baseline`，任务集只含 calc-package、只跑 A 组：成功，4 项检查全过；`trace_cli summary` 结束状态 completed，5 次调用，输入 11658、输出 1435 token，16.1 s，0.0211 美元；`config_snapshot.json` 存在；结果目录中搜索 Key 全文与后 8 位均为 0 个文件；思考模式下工具调用正常。结果 `experiments/results/10.1/20261211-205449.json`（目录被忽略，不入库） | — |
 | S4-3 | 10.2 / CP1 | 跑三组基线，记录指标表，按门槛判定 CP1 | vr-verification-before-completion | 已跑完，CP1 待判定 | 开发集 8 条 × 3 组，结果 `experiments/results/20261211-205716.json`。A：7/8（87.5%），0.2856 美元，唯一失败 csv-report 是成本到达每次上限 0.10（budget_exceeded）；B：8/8（100%），0.0986 美元；L：6/8（75%），0.5300 美元，三次运行以 400 结束（I-006），其中 csv-report 的检查仍全过。执行段 4 合计花费约 0.94 美元（含 10.1 与 `fractal task` 的一次意图分析）。判断：小模型全部通过、A 的失败来自费用上限而不是能力，任务集区分不出强弱模型，属于“任务集太简单”；L 组受 I-006 影响偏低。CP1 不通过的判定待用户确认 | 等用户决定：先修 I-006、再重选任务集后重跑 |
 | S4-4 | I-006 修复（L1） | 回归测试先失败后通过，全量通过 | vr-systematic-debugging、vr-test-driven-development | 已完成 | `agent/base.py` 的 `_execute_self` 每步开始前检查迭代次数；新测试修复前失败（第 3 次请求带着没有结果的工具调用）、修复后通过；全量 `pytest tests/ -q` 381 passed，`ruff check .` 1077、`mypy src/fractalclaw` 374，均未增加。用户于 2026-12-11 决定先修 I-006 | 重选任务集，三组重跑 |
-
+| S4-5 | 任务集 v2 草案 | 更难的任务集，验收条件经参考实现和错误写法验证 | — | 待用户确认 | `experiments/tasks/baseline_v2.yaml`：dev 8 条（expr-eval、ttl-lru-cache、free-slots、semver、ledger-fix、build-order、cjk-table、upgrade-impact），holdout 4 条（roman-strict、sales-report、path-normalize、queue-decision）。12 份参考实现全部通过；每条任务各造一种典型错误写法，12 条全部至少一项检查失败。参考实现和错误写法放在会话临时目录，未入库。用户于 2026-12-11 要求起草 | 等用户确认任务集和重跑的费用上限 |
