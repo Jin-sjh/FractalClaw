@@ -39,7 +39,8 @@ def resolve_events_path(target: str, workspace_root: Optional[str] = None) -> Pa
 def load_events(path: Path) -> list[dict[str, Any]]:
     """逐行读取事件；无法解析的行跳过。"""
     events: list[dict[str, Any]] = []
-    with open(path, "r", encoding="utf-8") as f:
+    # 写入中断的文件可能含不完整的多字节字符：替换掉，只跳过那一行
+    with open(path, "r", encoding="utf-8", errors="replace") as f:
         for line in f:
             line = line.strip()
             if not line:

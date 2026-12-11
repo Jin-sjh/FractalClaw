@@ -310,6 +310,26 @@ class TestRunner:
         assert result.success is True
         assert result.run_id
 
+    async def test_error_outside_execution_does_not_stop_batch(self, tmp_path, monkeypatch):
+        # 验收本身抛出异常（如读事件文件失败）时，记为该任务失败，后面的任务照常运行
+        import experiments.harness.runner as runner_module
+
+        real_evaluate = runner_module.evaluate_task
+
+        def flaky_evaluate(task, workdir):
+            if task.id == "t1":
+                raise OSError("disk went away")
+            return real_evaluate(task, workdir)
+
+        monkeypatch.setattr(runner_module, "evaluate_task", flaky_evaluate)
+        builder = ScriptedBuilder({"t1": _writes(), "t2": _writes()})
+        runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")
+
+        first, second = await runner.run([_task("t1"), _task("t2")], ["A"])
+
+        assert first.success is False and "disk went away" in first.error
+        assert second.success is True
+
     async def test_default_budget_in_snapshot(self, tmp_path):
         builder = ScriptedBuilder({"t1": _writes()})
         runner = ExperimentRunner(_groups(tmp_path), builder, tmp_path / "out")

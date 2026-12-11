@@ -149,5 +149,22 @@ class ExperimentRunner:
         results: list[TaskRunResult] = []
         for group in self.groups.select(group_names):
             for task in tasks:
-                results.append(await self.run_one(group, task))
+                results.append(await self._run_one_guarded(group, task))
         return results
+
+    async def _run_one_guarded(self, group: GroupConfig, task: ExperimentTask) -> TaskRunResult:
+        """运行一个任务；run_one 本身出错（建目录、验收、读事件文件等）时记为失败，不中断整批。"""
+        try:
+            return await self.run_one(group, task)
+        except Exception as exc:
+            logger.warning("Task %s in group %s could not be run: %s", task.id, group.name, exc)
+            return TaskRunResult(
+                group=group.name,
+                task_id=task.id,
+                run_id=None,
+                success=False,
+                agent_success=None,
+                run_status="failed",
+                error=f"{type(exc).__name__}: {exc}",
+                workspace_root=str(self.output_root / group.name / task.id),
+            )

@@ -250,3 +250,10 @@ class TestDiff:
         assert diff["a"]["cost"] is None
         assert diff["b"]["cost"] is None
         assert diff["delta"]["cost"] is None
+
+
+def test_load_events_tolerates_broken_bytes(tmp_path):
+    path = tmp_path / "t1_events.jsonl"
+    good = json.dumps({"event_type": "llm_call", "task_id": "t1"})
+    path.write_bytes(good.encode() + b"\n" + b'{"event_type": "x\xe4\xb8' + b"\n" + good.encode() + b"\n")
+    assert len(trace_cli.load_events(path)) == 2
