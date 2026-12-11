@@ -44,14 +44,52 @@
 
 ## 规格一致性
 
-（阶段 5 填写）
+2026-12-11 用规格一致性检查（vr-spec-verify），由不带本会话上下文的子 agent 只读完成，对照 `tasks.md`、7 个能力的规格变更、`design.md` 与代码；只看测试是否存在，不运行测试。
+
+| 维度 | 状态 |
+|---|---|
+| 完整性 | 任务 31/33 完成；10.1、10.2 由用户于 2026-12-10 决定暂缓。7 个能力共 39 条需求，均为 ADDED，全部在代码中找到实现 |
+| 正确性 | 39 条中 38 条与规格一致，1 条偏离（见 WARNING，已修）；全部场景都有对应测试，其中 2 个只覆盖到工具层或只断言超时取值 |
+| 一致性 | M0、M1 的设计决策基本遵守（依赖方向、RunContext 传递、停止异常单独捕获、事件字段只增不改、实验层放在包外、不新增 `fractal` 子命令） |
+
+### CRITICAL
+
+无。
+
+### WARNING
+
+| 问题 | 处理 |
+|---|---|
+| 节点因取消或超出预算停止时，结果 `metadata` 没有 `termination_reason`（agent-loop「终止原因可见」）；`_stopped_result` 只写了 `run_status` | 已修（02497c4）：按停止类型写入 cancelled 或 budget_exceeded；`TestBudget::test_token_limit`、`TestCancelDuringRun::test_cancel_during_second_tool_call` 各加一条断言，修复前失败 |
+
+### SUGGESTION
+
+| 建议 | 处理 |
+|---|---|
+| 工作流步骤调用模型时不传工具定义（变更前即如此） | 未改，已记为范围外问题 I-002 |
+| 工作流步内续接循环没有显式检查点 | 未改：模型引擎和工具管理器的检查点已覆盖，行为等价 |
+| 失败的模型调用计入 `trace_cli summary` 的调用次数，但不计入账本，两处的调用次数可能不一致 | 未改，待用户决定口径，见“未覆盖的范围” |
+| 「取消时终止子进程」只测到工具管理器一层；「bash 命令超时不被提前截断」只断言超时取值 | 未改：取消的端到端由 `TestCancelDuringRun`、`TestScheduler::test_cancel_task_stops_agent_tree` 覆盖 |
+| 同步实现的工具不受统一超时约束 | 未改：内置工具和注册生成的工具都是协程，规格目前成立 |
+| 设计子系统 12 要求实验中关闭项目记忆和长期记忆，实验层没有处理 | 未改，任务 10.2 之前要处理，见“未覆盖的范围” |
+
+### 结论
+
+无 CRITICAL，唯一的 WARNING 已修复。规格一致性检查不能代替验收，验收证据见下文。
 
 ## 回归验证
 
-失败项逐个对照测试基线，标明是新增还是历史遗留。
+失败项逐个对照测试基线，标明是新增还是历史遗留。HEAD 为 02497c4。
 
 | 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
 |---|---|---|---|---|
+| 静态检查 | `ruff check .`；`mypy src/fractalclaw` | 1075 个；374 个 | 无（基线 1105、379） | 均为存量问题，数量低于基线 |
+| 单元与集成 | `pytest tests/ -q` | 375 passed | 无 | 无 |
+| 兼容性回归 | `git archive 6265d0c tests` 后对两边分别 `--collect-only`，按节点标识对照 | 基线 147 个测试全部存在，并在全量中通过 | 无 | 无 |
+| 端到端 | 脚本化模型经真实 `Scheduler` 运行基线命令，再对产生的事件文件运行 `trace_cli`（见 QA）；真实模型的端到端是任务 10.1，暂缓 | 通过 | 无 | — |
+| 性能 | `pytest tests/ -q --durations=5` | 全量 46.7 秒；最慢 6.9 秒，是两个 bash 超时测试，按设计要等到超时 | 无 | — |
+| 安全 | `git ls-files` 确认 `.env`、`configs/agents/*.yaml`、`experiments/results/` 未入库；扫描 6265d0c..HEAD 的新增行，查常见密钥格式；验收命令的环境去掉密钥变量、输出脱敏（`TestChecks`） | 无发现 | 无 | — |
+| Hook 与 CI | 项目未配置 Git Hook 和 CI | 不适用 | — | — |
 
 ## 审查
 
@@ -72,7 +110,18 @@
 
 ## QA
 
-（阶段 5 填写）
+产品是命令行工具和 Python 库，没有 Web 界面，未做浏览器验证。在 PowerShell 中实际运行命令，检查输出和退出码。
+
+| 路径 | 做法 | 结果 |
+|---|---|---|
+| `python -m experiments.baseline --help` | 直接运行 | 退出码 0，中文帮助正常显示。Git Bash 管道里显示为乱码，那是该终端的编码问题，PowerShell 中正常 |
+| 未配置模型时运行基线 | `--tasks experiments/tasks/baseline.yaml`，`groups.yaml` 保持 strong、small 为空 | **修复前**：12 个任务全部记为失败，退出码 0，并写出结果文件，看起来像一次真实的 0% 基线。**修复后**（25bd6fc）：运行任何任务之前报出缺模型的对照组，退出码 2，不写结果文件 |
+| 任务集文件不存在、对照组未定义 | `--tasks no_such.yaml`；`--groups Z` | **修复前**：打印 Python 调用栈。**修复后**：一行错误信息，退出码 2 |
+| 基线命令的正常路径 | 临时脚本：两个任务（一个写出正确文件，一个连续调用不存在的工具）× A、B 两组，脚本化模型，经真实 `Scheduler` | 退出码 0，指标表和结果文件正确：A 组失败的任务为 failed，B 组（1000 token 上限）为 budget_exceeded；每条结果的事件文件都存在 |
+| `trace_cli summary`、`chain`、`diff` | 对上面产生的事件文件运行，另对一个不存在的文件运行 `summary` | 前三者退出码 0：`chain` 给出终止原因“调用错误次数用尽”，成功的运行输出“运行没有失败的节点”，`diff` 中未定价的成本显示为未知。文件不存在时退出码 1，并给出一行提示 |
+| 指标表的成本标记 | 同上 | **修复前**：价格未知时“每次成功成本”显示 0.0000 且不带星号。**修复后**（387a006）：两列成本都带星号 |
+
+QA 中还看到：连续调用错误达到上限的节点仍会重规划，失败任务用了 22 次模型调用，上限是 3 轮。这是审查时列出的可选项，没有修，见“未覆盖的范围”。
 
 ## 验收条件
 
@@ -80,13 +129,13 @@
 
 | 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
 |---|---|---|
-| 1 循环 | `test_agent_loop.py::TestMainLoop::test_three_tool_rounds_then_answer`、`test_task_text_sent_once`；`TestStepLoop::test_tool_rounds_within_a_step`；`TestWorkflowLoop::test_tool_rounds_within_a_workflow_step` | 通过 |
+| 1 循环 | `test_agent_loop.py::TestMainLoop::test_three_tool_rounds_then_answer`、`test_task_text_sent_once`；`TestStepLoop::test_tool_rounds_within_a_step`；`TestWorkflowLoop::test_tool_rounds_within_a_workflow_step`；工作流节点的循环上限与终止原因：`TestWorkflowLoop::test_call_error_limit_ends_workflow`、`test_idle_limit_ends_workflow`、`test_answered_workflow_records_reason`（审查后补） | 通过 |
 | 2 调用错误 | `TestToolCallErrors` 全部（未知工具、参数不合法、JSON 不合法、工具异常）；`TestLoopLimits::test_three_rounds_of_call_errors_end_node`、`test_correct_call_resets_error_count` | 通过 |
 | 3 超时 | `test_tool_timeout.py::TestTimeout` 全部；`TestBuiltinTimeouts` 全部 | 通过 |
 | 4 空转 | `TestLoopLimits::test_repeated_identical_calls_are_idle`、`test_different_arguments_are_not_idle`、`test_limits_are_configurable` | 通过 |
-| 5 取消 | `test_run_lifecycle.py::TestCancelDuringRun::test_cancel_during_second_tool_call`、`TestBashCancellation::test_cancel_kills_running_command`、`TestToolCheckpoints::test_cancelled_run_does_not_execute_tool`、`TestScheduler::test_cancel_task_stops_agent_tree`、`test_llm_engine.py::TestCheckpoints::test_cancelled_run_does_not_call_provider` | 通过 |
-| 6 预算 | `TestBudget` 全部（token、时长、不设上限、并行子节点、共享账本）；`TestScheduler::test_budget_section_sets_limits`；`TestCheckpoints::test_exceeded_budget_does_not_call_provider` | 通过 |
-| 7 并行异常 | `TestParallelIsolation::test_one_task_raises[False]`、`[True]`、`test_stop_signal_still_propagates` | 通过 |
+| 5 取消 | `test_run_lifecycle.py::TestCancelDuringRun::test_cancel_during_second_tool_call`、`TestBashCancellation::test_cancel_kills_running_command`、`TestToolCheckpoints::test_cancelled_run_does_not_execute_tool`、`TestScheduler::test_cancel_task_stops_agent_tree`、`test_llm_engine.py::TestCheckpoints::test_cancelled_run_does_not_call_provider`；审查后补：`TestBashCancellation::test_timeout_kills_background_child_after_shell_exits`、`TestRetryAndUsage::test_cancel_during_retry_wait_stops_next_attempt`；停止时的终止原因见 `test_cancel_during_second_tool_call` 的断言 | 通过 |
+| 6 预算 | `TestBudget` 全部（token、时长、不设上限、并行子节点、共享账本）；`TestScheduler::test_budget_section_sets_limits`；`TestCheckpoints::test_exceeded_budget_does_not_call_provider`；`test_token_limit` 断言终止原因为 budget_exceeded（规格一致性检查后补） | 通过 |
+| 7 并行异常 | `TestParallelIsolation::test_one_task_raises[False]`、`[True]`、`test_stop_signal_still_propagates`、`test_stop_waits_for_running_siblings[False]`、`[True]`（审查后补） | 通过 |
 | 8 用量与汇总 | `test_trace.py::TestLLMCallEvents` 全部、`TestSpans` 全部；`test_llm_engine.py::TestMetering`、`TestOpenAIStreamingUsage`；`test_trace_cli.py::TestSummary::test_nodes_and_totals` 及手动运行（见 5.7 行） | 通过 |
 | 9 快照与内容存储 | `TestSnapshotAndRunFinished::test_config_snapshot`；`TestContentStore::test_secret_not_stored_in_plaintext`、`test_disabled_store_writes_nothing` | 通过 |
 | 10 追踪不完整 | `TestTraceIncomplete` 全部 | 通过 |
@@ -94,7 +143,7 @@
 | 12 六处兜底 | `test_fallback_events.py` 的 7 个测试（配置生成兜底有两个触发点） | 通过 |
 | 13 论文对照 | `research/papers-diff.md`（人工验收，CP0 汇报） | 已产出，待 CP0 确认 |
 | 14 真实模型端到端 | 任务 10.1，2026-12-10 用户决定暂缓（尚无真实模型的 API Key）；需要用户选定模型并同意费用；范围外问题 I-001（真实提供方无法构造）已于 acae21f 修复 | 未进行 |
-| 15 回归 | `pytest tests/ -q` 342 passed（第 8、9 组完成后）；基线 147 个测试按节点标识逐一比对全部存在（`git archive 6265d0c tests` 后 `--collect-only` 对照）；`ruff check .` 1058 个（基线 1105）；`mypy src/fractalclaw` 374 个（基线 379） | 通过 |
+| 15 回归 | 阶段 5 收尾（HEAD 02497c4）：`pytest tests/ -q` 375 passed；基线 147 个测试按节点标识逐一比对全部存在（`git archive 6265d0c tests` 后 `--collect-only` 对照）；`ruff check .` 1075 个（基线 1105）；`mypy src/fractalclaw` 374 个（基线 379）。详见“回归验证” | 通过 |
 | 16 批量运行与指标 | `test_experiments.py::TestMetrics::test_two_groups_three_tasks`（两组三任务，六项指标、六条结果、每条结果的事件文件存在）；`TestRunner::test_agent_claims_success_but_checks_fail`、`test_one_task_error_does_not_stop_batch`、`test_budget_exceeded_counts_as_failure` | 通过（脚本化模型） |
 | 17 一条命令跑三组 | `TestBaselineCommand::test_runs_three_groups_and_writes_results`（脚本化模型，输出 A、B、L 并写出结果文件）。真实模型上的运行是任务 10.2，随 10.1 暂缓；`experiments/groups.yaml` 的 strong、small 模型待用户确定；基线任务集 `experiments/tasks/baseline.yaml` 的数量与难度已于 2026-12-11 经用户确认 | 自动化部分通过；人工验收待 CP1 |
 | 18 归因链与运行对比 | `test_trace_cli.py::TestChain` 全部（子节点调用错误次数用尽后根节点失败、最早失败的叶节点、成功运行无链路）；`TestDiff` 全部；`test_trace.py::TestNodeFinished`（节点结束事件记录终止原因）。提案写的是“成功率、成本、耗时的差异”，单次运行的 diff 输出结束状态（成败）、调用次数、token、成本、耗时；成功率的差异由第 17 条的基线结果文件按组给出 | 通过 |
@@ -102,7 +151,13 @@
 
 ## 未覆盖的范围
 
-（阶段 5 填写）
+- **真实模型**：任务 10.1、10.2 暂缓。所有验证都用脚本化模型。真实提供方只验证了能构造、能对关闭的端口报网络错误（I-001）；流式用量、`stream_options` 兼容性、真实费用都没有在真实模型上验证。
+- **实验中的记忆隔离**：设计子系统 12 要求实验中关闭项目记忆和长期记忆，实验层还没有处理。跑任务 10.2 的真实基线之前要处理，否则全局记忆可能把信息带进后面的任务。
+- **调用次数的两种口径**：失败的模型调用计入 `trace_cli summary`，不计入账本和 `run_finished` 合计，模型调用失败时两处的数字会不一致。需要用户决定口径，并写进 execution-trace 规格。
+- **循环上限之后仍重规划**：调用错误或空转达到上限时，节点仍按普通失败重规划，终止原因保留，但模型调用次数会成倍增加。
+- **审查中未修的可选项**：事件文件预览未脱敏（部分早已存在）；`models.yaml` 格式错误时任务停在 RUNNING；`on_call` 回调失败可能触发重试并重复计数；不认 `stream_options` 的提供方每次调用多一次请求；Windows 进程树终止中的 PID 复用竞争；`allow_delegation: "false"` 字符串被当作真；启动时读三次全局设置；名称含 TOKEN 的设置（如 `tokenizer`）在快照中被遮盖。
+- **范围外问题**：I-002 至 I-004 已记入 `.viberigor/issues.md`，状态为待提交。
+- **归档时要做**：把 `node_finished` 事件补进 execution-trace 规格。
 
 ## 交付
 

@@ -122,7 +122,7 @@
 | S2-2 | 方案 | 生成 `design.md`；L4 写明迁移顺序、兼容窗口、停止条件、回退；用户确认 | vr-spec-propose | 待确认 | `design.md` 已按十二个子系统重写并经工程评审修订；开头新增“本需求的范围”，标明只实现 M0、M1；用户 2026-12-10 确认 | — |
 | S2-3 | 规格与任务 | 规格变更（7 个能力）与 `tasks.md`，覆盖 M0 和 M1 | vr-spec-propose | 已完成 | 7 个规格共 37 条需求、69 个场景；`tasks.md` 10 组 33 个任务，门禁自查通过；用户 2026-12-10 确认 | — |
 | S2-4 | 开发 | 按 `tasks.md` 执行；CP0 在第 7 组和任务 10.1 后 | vr-test-driven-development、vr-incremental-implementation | 进行中 | 进度见 `tasks.md` 与 `verification.md`；范围外问题 I-001 见 `.viberigor/issues.md` | — |
-| S2-5 | 回归与审查 | 对第 1–9 组做只读审查，逐条核实后修复；全量回归 | vr-code-review-and-quality、vr-receiving-code-review | 进行中 | 审查与修复记录见 `verification.md` 的“审查”表；全量 371 passed，ruff 1074、mypy 374 | 10.1、10.2 仍待真实模型；QA 待做 |
+| S2-5 | 回归与审查 | 规格一致性、六类验证、审查、QA，`verification.md` 补齐 | vr-spec-verify、vr-code-review-and-quality、vr-receiving-code-review | 已完成（真实模型部分除外） | `verification.md` 的规格一致性、回归验证、审查、QA、验收条件、未覆盖的范围；全量 375 passed，ruff 1075、mypy 374，基线 147 个测试全部存在 | 等用户决定：真实模型（10.1、10.2）何时做；是否进入阶段 6 交付 |
 | S2-6 | 交付 | — | — | 待执行 | — | — |
 | S2-7 | 沉淀与归档 | — | — | 待执行 | — | — |
 
@@ -149,3 +149,4 @@
 - `2026-12-11` S2-4：用户提出让 Claude Agent SDK、Codex、WorkBuddy 等外部 Agent 作为子 Agent，按任务性质选择。经逐项讨论（18 个决定，均采用推荐答案）确定方向：作为创建子 Agent 的另一种方式，用于补能力，只在 `v2` 路径由类型目录选择，默认关闭，M2 交付后单独立项。写入 `design.md` 新增章节"后续方向：外部 Agent 子节点"，附各 SDK 的官方文档查询事实与未核实项。另在开放问题中新增"M1 是否加一组外部 Agent 基线"，与任务 10.1 的模型和费用一并决定。不改变本需求的范围和任务。
 - `2026-12-11` S2-4：用户决定在本任务内修复此前列为未解决的流式重试问题：`_stream_and_collect` 的分块列表建在重试循环外，重试时失败尝试已收到的分块会拼进结果（测试复现为 `Hello woHello world`）。改为每次尝试从空列表开始，新增 `test_llm_engine.py::TestStreamRetry`；全量 343 passed，ruff 1058、mypy 374。`on_token` 回调在失败的尝试中已经发出的分块无法撤回，界面上可能仍会看到重复的片段，这一点没有改。
 - `2026-12-11` S2-5：对第 1–9 组（6265d0c 至 b5ee882）做只读审查，三个独立的子 agent 分别看 Agent 运行时、LLM 与工具层、追踪与实验层，每条意见都对照代码核实。必须修复 7 项，用户选择连同 6 项与实验有效性相关的可选项一起修复（4e1f5b1 至 8501c49），每项先写失败的测试，逐项记入 `verification.md` 的“审查”表。其中提供方流式重试重复文本是本变更之前就有的问题。基线任务集只加严了验收条件，任务文本未变。全量 371 passed，原有 147 个测试全部存在，ruff 1074、mypy 374。未修的可选项和三处早已存在的问题（工作流后段步骤的工具调用不执行、工作流步骤不发送工具定义、`read_events` 遇到坏行抛 KeyError）尚未记入问题清单。
+- `2026-12-11` S2-5：规格一致性检查（不带上下文的子 agent，只读）：无 CRITICAL；1 条 WARNING（停止的节点结果缺 `termination_reason`）已修（02497c4）；6 条 SUGGESTION 未改，记入“未覆盖的范围”或范围外问题。QA 实际运行了 `experiments.baseline` 和 `trace_cli`，修了 3 处：未配置模型时整批记为失败并以 0 退出（25bd6fc）；文件缺失或对照组未定义时打印调用栈（25bd6fc）；价格未知时每次成功成本不带星号（387a006）。回归：375 passed，147 个基线测试全部存在，ruff 1075、mypy 374。阶段 5 只剩需要真实模型的验收（第 14 条，第 17 条的人工部分）。
