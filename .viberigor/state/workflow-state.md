@@ -7,11 +7,11 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 4（补做真实模型的端到端运行和三组基线，CP0、CP1）
 - 分支：main
-- 当前阶段与步骤：S4-2 进行中
+- 当前阶段与步骤：S4-3 进行中
 - 当前需求及其目录：无。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 4 起点 fc15750
 - 阻塞与所需输入：无
-- 下一动作：S4-2 跑 10.1（CP0）
+- 下一动作：S4-3 跑 10.2（CP1）
 - 最后更新时间：2026-12-11
 
 ### 待决事项
@@ -195,6 +195,6 @@
 | 步骤 ID | 阶段 | 动作与完成条件 | 所用 Skill | 状态 | 产物与验证证据 | 下一动作 |
 |---|---|---|---|---|---|---|
 | S4-1 | 准备 | 配置模型、价格、上限 | — | 已完成 | `configs/models.yaml` 新增 `deepseek-v4-pro`、`deepseek-flash`；`experiments/groups.yaml` 填入模型和 `max_cost: 0.10`；全量 `pytest tests/ -q` 380 passed（测试里 `DEEPSEEK_API_KEY` 由 conftest 先设成假值，`load_dotenv` 不覆盖，不会调用真实接口） | — |
-| S4-2 | 10.1 / CP0 | 当前提交上用真实模型跑一次 `fractal task`，记录追踪汇总、检查无密钥明文和配置快照 | vr-verification-before-completion | 进行中 | — | — |
-| S4-3 | 10.2 / CP1 | 跑三组基线，记录指标表，按门槛判定 CP1 | vr-verification-before-completion | 未开始 | — | — |
+| S4-2 | 10.1 / CP0 | 当前提交上用真实模型跑一次端到端，记录追踪汇总、检查无密钥明文和配置快照 | vr-verification-before-completion | 已完成 | `fractal task` 在 Git Bash 下意图分析后崩溃（I-005，已调用一次模型，未进入执行），改用 `python -m experiments.baseline`，任务集只含 calc-package、只跑 A 组：成功，4 项检查全过；`trace_cli summary` 结束状态 completed，5 次调用，输入 11658、输出 1435 token，16.1 s，0.0211 美元；`config_snapshot.json` 存在；结果目录中搜索 Key 全文与后 8 位均为 0 个文件；思考模式下工具调用正常。结果 `experiments/results/10.1/20261211-205449.json`（目录被忽略，不入库） | — |
+| S4-3 | 10.2 / CP1 | 跑三组基线，记录指标表，按门槛判定 CP1 | vr-verification-before-completion | 进行中 | — | — |
 

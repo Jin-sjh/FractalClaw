@@ -54,3 +54,15 @@
 - 影响：监控界面和依赖 `read_events` 的地方看到的事件不完整。`trace_cli` 用自己的 `load_events`，不受影响。
 - 范围外的原因：早于本变更。
 - 补充：2026-12-11 运行验证：一条正常事件、一行 `{"task_id": "t"}`、再一条正常事件，`read_events` 只返回 1 条。不是对象的 JSON 行（如 `[1, 2]`）会抛 `TypeError`，同样中止读取。修复：内层改为捕获 `ValueError`、`KeyError`、`TypeError`（`JSONDecodeError` 是 `ValueError` 的子类），坏行只跳过这一行。新增 `tests/test_monitor_events_characterization.py::TestEventCollectorPersistence::test_read_events_skips_malformed_lines_and_keeps_reading`（修复前失败、修复后通过）。`src/` 里目前没有调用 `read_events` 的地方，实际影响很小。
+
+## I-005 `fractal task` 在没有 Windows 控制台的环境中崩溃，且需要人工确认意图
+
+- 状态：待提交
+- 严重程度：中
+- 发现于：2026-12-11，执行段 4（任务 10.1），提交 705e1e3
+- 位置：src/fractalclaw/entry/main.py:125（`cprint` 用 prompt_toolkit 的 `print_formatted_text`），main.py:618 起（`_confirm_intent`）
+- 现象：在 Git Bash 等非 Windows 控制台（`TERM=xterm-256color`）里运行 `fractal task "..."`，意图分析的模型调用完成后，显示意图结果时抛出 `NoConsoleScreenBufferError`，退出码 1。即使能显示，随后的 `_confirm_intent` 还要等人输入确认，`fractal task` 不能无人值守运行。
+- 预期：`fractal task` 作为单次命令可以在脚本、CI 和非 Windows 控制台中运行；输出在没有控制台时退回普通打印，确认步骤可以跳过（例如加选项或在非交互时默认确认）。
+- 复现：Git Bash 中执行 `fractal task "创建 calc 包"`，输出重定向到文件。已运行验证（2026-12-11）。
+- 影响：单任务命令不能用于自动化；10.1 改用实验命令（`python -m experiments.baseline`，一条任务、A 组）完成端到端运行。
+- 范围外的原因：早于本任务；本任务只跑实验，不改业务代码。
