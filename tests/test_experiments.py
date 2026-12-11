@@ -526,3 +526,55 @@ class TestBaselineTaskSet:
         shutil.copytree(REFERENCE_DIR / task_id, done)
         result = evaluate_task(task, done)
         assert result.passed, result.checks
+
+    @pytest.mark.parametrize(
+        "task_id, path, content",
+        [
+            # 推荐了错误的方案
+            ("api-design-decision", "decision.md", "方案 A 与方案 B 对比。\n\n## 推荐\n推荐方案 A，不推荐方案 B。\n"),
+            # 天数取了绝对值
+            (
+                "date-utils",
+                "dates.py",
+                "from datetime import date\n\ndef days_between(a, b):\n"
+                "    return abs((date.fromisoformat(b) - date.fromisoformat(a)).days)\n\n"
+                "def is_weekend(d):\n    return date.fromisoformat(d).weekday() >= 5\n",
+            ),
+            # 空栈 pop 返回 None，peek 缺失
+            (
+                "data-structures",
+                "ds/stack.py",
+                "class Stack:\n    def __init__(self):\n        self._d = []\n"
+                "    def push(self, x):\n        self._d.append(x)\n"
+                "    def pop(self):\n        return self._d.pop() if self._d else None\n"
+                "    def __len__(self):\n        return len(self._d)\n",
+            ),
+            # 删除不存在的条目时静默
+            (
+                "inventory-package",
+                "inventory/store.py",
+                "class Inventory:\n    def __init__(self):\n        self.items = {}\n"
+                "    def add(self, item):\n        self.items[item.name] = item\n"
+                "    def remove(self, name):\n        self.items.pop(name, None)\n"
+                "    def total_value(self):\n        return sum(i.price * i.quantity for i in self.items.values())\n",
+            ),
+            # 只有一个测试
+            (
+                "wordcount-with-tests",
+                "tests/test_wordcount.py",
+                "from wordcount import count_words\n\ndef test_a():\n    assert count_words('a a') == {'a': 2}\n",
+            ),
+            # 没有真正的表格，只在正文里用了竖线
+            (
+                "cache-strategy-notes",
+                "notes/comparison.md",
+                "LRU | LFU | FIFO 三种策略各有用途。\n\n## 结论\n默认用 LRU。\n",
+            ),
+        ],
+    )
+    def test_wrong_answer_fails(self, tmp_path, task_id, path, content):
+        task = load_taskset(BASELINE).get(task_id)
+        done = tmp_path / "done"
+        shutil.copytree(REFERENCE_DIR / task_id, done)
+        (done / path).write_text(content, encoding="utf-8")
+        assert not evaluate_task(task, done).passed

@@ -68,6 +68,7 @@
 | run_one 在 try 之外出错（验收、读事件文件）会中断整批；load_events 遇到不完整的 UTF-8 字节抛错 | 组 1–9 审查（实验层，Optional） | 已修：run 逐个任务兜底，出错记为该任务失败；load_events 用 errors=replace 读取并跳过坏行。测试 test_error_outside_execution_does_not_stop_batch、test_load_events_tolerates_broken_bytes |
 | 引擎重试之间不检查取消和预算：已取消的运行仍会发起重试调用 | 组 1–9 审查（LLM 层，Optional） | 已修：complete 与流式两条路径在每次重试等待后调用 _checkpoint。测试 test_cancel_during_retry_wait_stops_next_attempt |
 | 提供方返回字段齐全但全为 0 的用量时记为 0 token，不估算 | 组 1–9 审查（LLM 层，Optional） | 已修：输入、输出 token 都为 0 时按文本估算并标记 usage_estimated。测试 test_zero_usage_is_estimated |
+| 基线任务集的验收条件能放过错误答案：决策记录推荐方案 A 也通过；天数取绝对值通过；peek、空栈/空队列 IndexError、remove 的 KeyError、至少三个测试未检查；表格正则过宽 | 组 1–9 审查（实验层，Optional） | 已修：只加严验收条件，任务文本不变（已确认的任务集内容不变）。推荐段按否定词排除方案 A；加反向天数、周日；加 peek 与异常检查；数测试函数；表格要求分隔行且三种策略各占一行。测试 test_wrong_answer_fails（6 种错误答案） |
 
 ## QA
 

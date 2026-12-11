@@ -55,6 +55,8 @@ tasks:
         pattern: "def test_"
       - command: |-
           python -c "from wordcount import count_words; assert count_words('Hello, hello world!') == {'hello': 2, 'world': 1}"
+      - command: |-
+          python -c "import re; text = open('tests/test_wordcount.py', encoding='utf-8').read(); assert len(re.findall(r'^\s*def test_', text, re.M)) >= 3"
       - command: python -m pytest -q tests
 
   - id: config-loader
@@ -99,6 +101,8 @@ tasks:
       - file: README.md
       - command: |-
           python -c "from inventory.models import Item; from inventory.store import Inventory; inv = Inventory(); inv.add(Item('a', 2.0, 3)); inv.add(Item('b', 1.5, 2)); assert inv.total_value() == 9.0; inv.remove('a'); assert inv.total_value() == 3.0"
+      - command: |-
+          python -c "from inventory.store import Inventory; exec('try:\n    Inventory().remove(\'missing\')\nexcept KeyError:\n    raise SystemExit(0)\nraise SystemExit(1)')"
 
   - id: cache-strategy-notes
     split: dev
@@ -120,7 +124,13 @@ tasks:
       - file: notes/comparison.md
         pattern: "FIFO"
       - file: notes/comparison.md
-        pattern: "\\|.*\\|"
+        pattern: "^\\s*\\|?\\s*:?-{3,}:?\\s*\\|"
+      - file: notes/comparison.md
+        pattern: "^\\s*\\|.*LRU.*\\|"
+      - file: notes/comparison.md
+        pattern: "^\\s*\\|.*LFU.*\\|"
+      - file: notes/comparison.md
+        pattern: "^\\s*\\|.*FIFO.*\\|"
       - file: notes/comparison.md
         pattern: "^## 结论"
 
@@ -160,7 +170,11 @@ tasks:
       - file: ds/queue.py
         pattern: "class Queue"
       - command: |-
-          python -c "from ds.stack import Stack; from ds.queue import Queue; s = Stack(); s.push(1); s.push(2); assert s.pop() == 2 and len(s) == 1; q = Queue(); q.enqueue(1); q.enqueue(2); assert q.dequeue() == 1 and len(q) == 1"
+          python -c "from ds.stack import Stack; from ds.queue import Queue; s = Stack(); s.push(1); s.push(2); assert s.peek() == 2 and len(s) == 2; assert s.pop() == 2 and len(s) == 1; q = Queue(); q.enqueue(1); q.enqueue(2); assert q.dequeue() == 1 and len(q) == 1"
+      - command: |-
+          python -c "from ds.stack import Stack; exec('try:\n    Stack().pop()\nexcept IndexError:\n    raise SystemExit(0)\nraise SystemExit(1)')"
+      - command: |-
+          python -c "from ds.queue import Queue; exec('try:\n    Queue().dequeue()\nexcept IndexError:\n    raise SystemExit(0)\nraise SystemExit(1)')"
 
   - id: md2html
     split: holdout
@@ -185,7 +199,7 @@ tasks:
     checks:
       - file: dates.py
       - command: |-
-          python -c "from dates import days_between, is_weekend; assert days_between('2024-01-01', '2024-03-01') == 60; assert is_weekend('2024-06-01') and not is_weekend('2024-06-03')"
+          python -c "from dates import days_between, is_weekend; assert days_between('2024-01-01', '2024-03-01') == 60; assert days_between('2024-03-01', '2024-01-01') == -60; assert is_weekend('2024-06-01') and is_weekend('2024-06-02') and not is_weekend('2024-06-03')"
 
   - id: api-design-decision
     split: holdout
@@ -203,4 +217,5 @@ tasks:
       - file: decision.md
         pattern: "^## 推荐"
       - command: |-
-          python -c "text = open('decision.md', encoding='utf-8').read(); section = text.split('## 推荐', 1)[1]; assert '方案 B' in section or '方案B' in section"
+          python -c "import re; text = open('decision.md', encoding='utf-8').read(); section = text.split('## 推荐', 1)[1]; assert re.search(r'方案\s*B', section); assert not re.search(r'不(推荐|建议|选择|采用)\s*(使用)?\s*方案\s*B', section); assert not re.search(r'(?<!不)(推荐|建议|选择|采用)\s*(使用)?\s*方案\s*A', section)"
+
