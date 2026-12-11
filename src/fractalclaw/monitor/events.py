@@ -115,6 +115,7 @@ class EventCollector:
         self._task: Optional[asyncio.Task] = None
         self._shutdown = False
         self._event_file: Optional[Path] = None
+        self._task_id: Optional[str] = None
         self._callbacks: list[callable] = []
         # 追踪写入失败的次数：事件文件写入失败（按批次计）、事件回调抛出异常
         self.write_failures = 0
@@ -142,9 +143,13 @@ class EventCollector:
         monitor_dir = self.workspace_root / ".monitor"
         monitor_dir.mkdir(parents=True, exist_ok=True)
         self._event_file = monitor_dir / f"{task_id}_events.jsonl"
+        self._task_id = task_id
 
     def emit(self, event: FractalEvent) -> None:
         """Emit an event to the collector."""
+        if event.task_id is None and self._task_id:
+            # 不知道所属任务的事件（如配置生成的兜底）归入本收集器的任务
+            event.task_id = self._task_id
         with self._lock:
             self._buffer.append(event)
             needs_flush = len(self._buffer) >= self._buffer_size
@@ -289,6 +294,19 @@ def set_event_collector(collector: EventCollector) -> None:
     global _global_collector
     with _global_lock:
         _global_collector = collector
+
+
+def open_task_trace(workspace_root: Path, task_id: str) -> EventCollector:
+    """为任务建立事件收集器并设为全局收集器，返回它。
+
+    在调度器开始执行任务之前发出的事件（如配置生成的兜底）也要写进这个任务的追踪，
+    否则会写进上一个任务的文件，或在还没有收集器时丢失。事件文件以追加方式写入，
+    调度器随后为同一任务建立的收集器接着写同一个文件。
+    """
+    collector = EventCollector(workspace_root=Path(workspace_root))
+    collector.set_task(task_id)
+    set_event_collector(collector)
+    return collector
 
 
 def emit_event(event: FractalEvent) -> None:

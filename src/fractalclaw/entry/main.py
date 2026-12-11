@@ -49,6 +49,7 @@ from fractalclaw.agent import (
 )
 from fractalclaw.agent.config_generator import AgentConfigGenerator
 from fractalclaw.agent.loader import ConfigLoader
+from fractalclaw.monitor.events import open_task_trace
 from fractalclaw.scheduler import Scheduler, SchedulerConfig, TaskPriority
 from fractalclaw.scheduler.agent_workspace import AgentWorkspaceManager, WorkDocument
 from fractalclaw.llm import (
@@ -328,6 +329,8 @@ class FractalClawApp:
         self.spinner.phase = "config"
         self.spinner.current_words = ["Generating config...", "Creating Root Agent..."]
         t2 = time.time()
+        # 配置生成在调度器建立追踪之前运行：先为本任务建立收集器，兜底事件才会写进本任务的追踪
+        open_task_trace(Path(self.scheduler.config.workspace_root), task.id)
         root_agent_config, generation_result = await self._generate_root_agent(
             intent_result,
             workspace_path,

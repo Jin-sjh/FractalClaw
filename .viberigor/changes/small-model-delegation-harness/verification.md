@@ -63,6 +63,7 @@
 | trace_cli 的 parents.setdefault 记下第一次见到的父节点；工厂在挂接子节点前发出的事件 parent_agent_id 为空，chain 停在子节点，summarize 同样 | 组 1–9 审查（追踪层） | 已修：只取非空的 parent_agent_id。测试 test_event_before_attach_does_not_cut_chain |
 | trace_cli diff 在有价格未知的调用时把成本显示为 0 或部分和 | 组 1–9 审查（追踪层，Optional） | 已修：合计里有 unknown_cost_calls 时成本按未知显示，差值也为未知。测试 test_unknown_price_is_not_zero |
 | 并行批次（gather 与 fail-fast 两条路径）在子任务抛出 RunStopped 时立即向上抛出，兄弟任务在 RUN_FINISHED 之后继续运行，合计偏低、事件丢失或写错文件 | 组 1–9 审查（Agent 运行时） | 已修：先等同批全部子任务结束再抛出第一个停止信号（_gather_all）。测试 test_stop_waits_for_running_siblings（两种模式） |
+| 配置生成的兜底事件（config_generator 807、886 行）没有 task_id，且在调度器建立追踪之前发出：丢失或写进上一个任务的事件文件 | 组 1–9 审查（Agent 运行时） | 已修：main.py 在生成配置前用 open_task_trace 为本任务建立收集器；收集器给没有 task_id 的事件补上本任务。测试 TestPreRunEvents |
 
 ## QA
 

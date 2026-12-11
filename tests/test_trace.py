@@ -363,3 +363,34 @@ class TestNodeFinished:
         [finished] = _events(collector, EventType.NODE_FINISHED)
         assert finished.metadata["run_status"] == "budget_exceeded"
         assert finished.metadata["termination_reason"] == "budget_exceeded"
+
+
+class TestPreRunEvents:
+    async def test_generation_fallback_goes_to_new_task(self, tmp_path):
+        # 上一个任务的收集器仍是全局收集器；新任务在调度器建立追踪之前生成配置
+        from fractalclaw.agent.config_generator import AgentConfigGenerator
+        from fractalclaw.monitor.events import open_task_trace
+
+        old = EventCollector(workspace_root=tmp_path)
+        old.set_task("old")
+        set_event_collector(old)
+
+        collector = open_task_trace(tmp_path, "new")
+        generator = AgentConfigGenerator(config_dir=tmp_path / "agents")
+        await generator._analyze_requirement_with_llm("写一个计算器")
+        collector.stop()
+
+        monitor = tmp_path / ".monitor"
+        assert not (monitor / "old_events.jsonl").exists()
+        events = [json.loads(line) for line in (monitor / "new_events.jsonl").read_text(encoding="utf-8").splitlines()]
+        fallbacks = [e for e in events if e["event_type"] == "fallback"]
+        assert fallbacks and fallbacks[0]["metadata"]["fallback"] == "config_generation_fallback"
+        assert fallbacks[0]["task_id"] == "new"
+
+    def test_main_opens_task_trace_before_generation(self):
+        import inspect
+
+        from fractalclaw.entry import main
+
+        source = inspect.getsource(main)
+        assert source.index("open_task_trace(") < source.index("await self._generate_root_agent(")
