@@ -1,18 +1,18 @@
 # 实验的对照组（experiment-harness 规格“对照组”）
 #
-# 实验所用的强模型和小模型尚未确定（design.md Open Questions，M1 真实运行前由用户确定）。
-# 确定后在 models 中填写 configs/models.yaml 里的模型标识；未填写时真实模型的构造函数会报错，
-# 脚本化测试不受影响。
+# 强模型与小模型由用户于 2026-12-11 确定，标识对应 configs/models.yaml 中的条目。
+# 脚本化测试不使用这里的模型。
 
 models:
-  strong: null
-  small: null
+  strong: deepseek-v4-pro
+  small: deepseek-flash
 
-# 实验默认开启硬上限；组里没有写的项取这里的值。成本上限依赖 models.yaml 的价格，先不设。
+# 实验默认开启硬上限；组里没有写的项取这里的值。
+# max_cost：用户定的总上限 3 美元，按 10.1 与 10.2 共 26 次运行折算为每次 0.10 美元。
 defaults:
   budget:
     max_tokens: 300000
-    max_cost: null
+    max_cost: 0.10
     max_seconds: 1200
 
 groups:

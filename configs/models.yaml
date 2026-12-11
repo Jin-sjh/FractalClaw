@@ -229,6 +229,58 @@ models:
     description: "DeepSeek Chat，通用对话，高性价比"
     enabled: true
 
+  # DeepSeek V4 系列。价格取官方定价页 2026-12-11 的高峰价（低峰价为其一半），
+  # 按高峰价计成本是为了让费用上限偏保守。实验的强模型与小模型（experiments/groups.yaml）。
+  - id: deepseek-v4-pro
+    name: deepseek-v4-pro
+    provider: deepseek
+    api_key_env: "DEEPSEEK_API_KEY"
+    tags:
+      - text
+      - code
+      - reasoning
+    api_config:
+      base_url: https://api.deepseek.com/v1
+    pricing:
+      input_price_per_1k: 0.00132
+      output_price_per_1k: 0.00396
+      currency: USD
+    capabilities:
+      reasoning: 9
+      coding: 9
+      creativity: 7
+      analysis: 9
+      instruction_following: 9
+    context_window: 1048576
+    max_output_tokens: 32768
+    description: "DeepSeek-V4-Pro，实验中的强模型"
+    enabled: true
+
+  - id: deepseek-flash
+    name: deepseek-flash
+    provider: deepseek
+    api_key_env: "DEEPSEEK_API_KEY"
+    tags:
+      - text
+      - cost_effective
+      - fast
+    api_config:
+      base_url: https://api.deepseek.com/v1
+    pricing:
+      input_price_per_1k: 0.0003
+      output_price_per_1k: 0.0012
+      currency: USD
+    capabilities:
+      reasoning: 7
+      coding: 7
+      creativity: 6
+      analysis: 7
+      instruction_following: 7
+    context_window: 1048576
+    max_output_tokens: 32768
+    description: "DeepSeek-V4.1-Flash，实验中的小模型"
+    enabled: true
+
   - id: qwen-max
     name: qwen-max
     provider: alibaba
