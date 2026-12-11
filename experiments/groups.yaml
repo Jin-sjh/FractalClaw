@@ -8,7 +8,8 @@ models:
   small: deepseek-flash
 
 # 实验默认开启硬上限；组里没有写的项取这里的值。
-# max_cost：用户定的总上限 3 美元，按 10.1 与 10.2 共 26 次运行折算为每次 0.10 美元。
+# max_cost：默认每次 0.10 美元（小模型）。强模型的 A、L 组在组里另设每次 0.30 美元：
+# v1 上 A 组有一次因 0.10 的上限被提前停止。用户于 2026-12-11 定 v2 重跑的总上限为 6 美元（8 条 × 3 组最坏 5.6 美元）。
 defaults:
   budget:
     max_tokens: 300000
@@ -20,6 +21,8 @@ groups:
     description: 强模型单独完成（质量上限与成本基准）
     model_role: strong
     allow_delegation: false
+    budget:
+      max_cost: 0.30
   B:
     description: 小模型单独完成（下限）
     model_role: small
@@ -28,3 +31,5 @@ groups:
     description: 现有规划方式加强模型（现有规划方式的基线）
     model_role: strong
     allow_delegation: true
+    budget:
+      max_cost: 0.30
