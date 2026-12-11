@@ -345,6 +345,27 @@ class TestParallelIsolation:
                 _StubAgent(stop_for="t2"), plan, wave, AgentContext(task="t")
             )
 
+    @pytest.mark.parametrize("fail_fast", [False, True])
+    async def test_stop_waits_for_running_siblings(self, fail_fast):
+        # 停止信号向上抛出前，同批仍在运行的兄弟任务要先结束，否则它们会在运行结束后继续消耗和发事件
+        finished = []
+
+        class _SlowSiblings(_StubAgent):
+            async def _execute_subtask(self, task, context):
+                if task.id == "t2":
+                    await asyncio.sleep(0.01)
+                    raise RunCancelled()
+                await asyncio.sleep(0.3)
+                finished.append(task.id)
+                return AgentResult(success=True, output="ok", metadata={"task_id": task.id})
+
+        plan, wave = _batch()
+        with pytest.raises(RunCancelled):
+            await _engine(fail_fast)._execute_parallel_batch(
+                _SlowSiblings(), plan, wave, AgentContext(task="t")
+            )
+        assert sorted(finished) == ["t1", "t3"]
+
 
 # ---- Scheduler 的预算设置、状态对应与取消（任务 4.6）
 

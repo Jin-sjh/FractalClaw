@@ -62,6 +62,7 @@
 | 实验验收命令用 shell=True 运行：Windows 上超时只结束 shell，孙进程占着输出管道使整批卡住；产物目录中的 python.bat 可顶替解释器；命令继承模型凭据、输出未脱敏；stdin 未关闭；timeout 格式错误时报错不点名任务 | 组 1–9 审查（实验层） | 已修：命令按 POSIX 规则拆参、不经 shell，开头的 python 换成当前解释器；独立进程组，超时结束整棵树；stdin 为 DEVNULL；环境去掉密钥名变量，输出按密钥值脱敏；timeout 校验点名任务。测试 TestChecks 新增 5 条、test_malformed_tasks 新增 1 条 |
 | trace_cli 的 parents.setdefault 记下第一次见到的父节点；工厂在挂接子节点前发出的事件 parent_agent_id 为空，chain 停在子节点，summarize 同样 | 组 1–9 审查（追踪层） | 已修：只取非空的 parent_agent_id。测试 test_event_before_attach_does_not_cut_chain |
 | trace_cli diff 在有价格未知的调用时把成本显示为 0 或部分和 | 组 1–9 审查（追踪层，Optional） | 已修：合计里有 unknown_cost_calls 时成本按未知显示，差值也为未知。测试 test_unknown_price_is_not_zero |
+| 并行批次（gather 与 fail-fast 两条路径）在子任务抛出 RunStopped 时立即向上抛出，兄弟任务在 RUN_FINISHED 之后继续运行，合计偏低、事件丢失或写错文件 | 组 1–9 审查（Agent 运行时） | 已修：先等同批全部子任务结束再抛出第一个停止信号（_gather_all）。测试 test_stop_waits_for_running_siblings（两种模式） |
 
 ## QA
 

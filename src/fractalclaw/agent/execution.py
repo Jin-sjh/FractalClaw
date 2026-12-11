@@ -296,6 +296,19 @@ class DelegationGovernance:
         return any(not result.success for result in results)
 
 
+async def _gather_all(aws: list[Any]) -> list[Any]:
+    """等全部子任务结束后再返回。有子任务抛出停止信号时，在其余子任务都结束之后抛出第一个。
+
+    直接 gather 会在第一个异常处返回，兄弟任务仍在后台运行：运行已结束、合计已算完，
+    它们的用量和事件会漏记或写进别的追踪。
+    """
+    outcomes = await asyncio.gather(*aws, return_exceptions=True)
+    for outcome in outcomes:
+        if isinstance(outcome, BaseException):
+            raise outcome
+    return list(outcomes)
+
+
 class PlanExecutionEngine:
     """Execute a plan in ready-task waves."""
 
@@ -414,7 +427,7 @@ class PlanExecutionEngine:
             async with semaphore:
                 return await self._execute_task(agent, plan, task, wave.wave_id, context, True)
 
-        return list(await asyncio.gather(*[_run(task) for task in wave.parallel_tasks]))
+        return await _gather_all([_run(task) for task in wave.parallel_tasks])
 
     async def _execute_parallel_batch_fail_fast(
         self,
@@ -442,7 +455,11 @@ class PlanExecutionEngine:
             )
             stop_launching = False
             for completed_task in done:
-                result = await completed_task
+                if completed_task.exception() is not None:
+                    # 停止信号：先等同批仍在运行的兄弟任务结束，再向上抛出
+                    await asyncio.gather(*running, return_exceptions=True)
+                    raise completed_task.exception()  # type: ignore[misc]
+                result = completed_task.result()
                 results.append(result)
                 if not result.success:
                     stop_launching = True
@@ -454,8 +471,7 @@ class PlanExecutionEngine:
                 running.add(_launch(pending_tasks.pop(0)))
 
         if running:
-            trailing = await asyncio.gather(*running)
-            results.extend(trailing)
+            results.extend(await _gather_all(list(running)))
 
         return results
 
