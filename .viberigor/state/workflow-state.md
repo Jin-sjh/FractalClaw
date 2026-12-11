@@ -7,11 +7,11 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 4（补做真实模型的端到端运行和三组基线，CP0、CP1）
 - 分支：main
-- 当前阶段与步骤：S4-3 进行中
+- 当前阶段与步骤：S4-3 已跑完，CP1 待用户判定
 - 当前需求及其目录：无。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 4 起点 fc15750
-- 阻塞与所需输入：无
-- 下一动作：S4-3 跑 10.2（CP1）
+- 阻塞与所需输入：CP1 判定、I-006 是否在此修复、任务集如何重选，待用户决定
+- 下一动作：等用户决定 I-006 的修复和任务集的重选
 - 最后更新时间：2026-12-11
 
 ### 待决事项
@@ -196,5 +196,5 @@
 |---|---|---|---|---|---|---|
 | S4-1 | 准备 | 配置模型、价格、上限 | — | 已完成 | `configs/models.yaml` 新增 `deepseek-v4-pro`、`deepseek-flash`；`experiments/groups.yaml` 填入模型和 `max_cost: 0.10`；全量 `pytest tests/ -q` 380 passed（测试里 `DEEPSEEK_API_KEY` 由 conftest 先设成假值，`load_dotenv` 不覆盖，不会调用真实接口） | — |
 | S4-2 | 10.1 / CP0 | 当前提交上用真实模型跑一次端到端，记录追踪汇总、检查无密钥明文和配置快照 | vr-verification-before-completion | 已完成 | `fractal task` 在 Git Bash 下意图分析后崩溃（I-005，已调用一次模型，未进入执行），改用 `python -m experiments.baseline`，任务集只含 calc-package、只跑 A 组：成功，4 项检查全过；`trace_cli summary` 结束状态 completed，5 次调用，输入 11658、输出 1435 token，16.1 s，0.0211 美元；`config_snapshot.json` 存在；结果目录中搜索 Key 全文与后 8 位均为 0 个文件；思考模式下工具调用正常。结果 `experiments/results/10.1/20261211-205449.json`（目录被忽略，不入库） | — |
-| S4-3 | 10.2 / CP1 | 跑三组基线，记录指标表，按门槛判定 CP1 | vr-verification-before-completion | 进行中 | — | — |
+| S4-3 | 10.2 / CP1 | 跑三组基线，记录指标表，按门槛判定 CP1 | vr-verification-before-completion | 已跑完，CP1 待判定 | 开发集 8 条 × 3 组，结果 `experiments/results/20261211-205716.json`。A：7/8（87.5%），0.2856 美元，唯一失败 csv-report 是成本到达每次上限 0.10（budget_exceeded）；B：8/8（100%），0.0986 美元；L：6/8（75%），0.5300 美元，三次运行以 400 结束（I-006），其中 csv-report 的检查仍全过。执行段 4 合计花费约 0.94 美元（含 10.1 与 `fractal task` 的一次意图分析）。判断：小模型全部通过、A 的失败来自费用上限而不是能力，任务集区分不出强弱模型，属于“任务集太简单”；L 组受 I-006 影响偏低。CP1 不通过的判定待用户确认 | 等用户决定：先修 I-006、再重选任务集后重跑 |
 

@@ -66,3 +66,16 @@
 - 复现：Git Bash 中执行 `fractal task "创建 calc 包"`，输出重定向到文件。已运行验证（2026-12-11）。
 - 影响：单任务命令不能用于自动化；10.1 改用实验命令（`python -m experiments.baseline`，一条任务、A 组）完成端到端运行。
 - 范围外的原因：早于本任务；本任务只跑实验，不改业务代码。
+
+## I-006 自己执行多步计划时，迭代次数用完后下一步的工具调用不执行，留在历史里导致提供方拒绝请求
+
+- 状态：待处理
+- 严重程度：高
+- 发现于：2026-12-11，执行段 4（任务 10.2，L 组），提交 bf443a6
+- 位置：src/fractalclaw/agent/base.py `_execute_self`（约 2461–2486 行）
+- 现象：`self._iteration` 在各步之间共用。某一步执行期间迭代次数达到 `max_iterations` 后，后面每一步仍会先发一次 `chat`；回复里的工具调用不进入 `while` 循环，既不执行，也不补工具结果。下一步的 `chat` 把新的用户消息接在这条带工具调用的助手消息后面，DeepSeek 返回 400：“An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'”。
+- 证据：基线 `experiments/results/20261211-205716.json` 中 L 组 config-loader、inventory-package、csv-report 三次运行都以这个 400 结束（`trace_cli chain`）。config-loader 最后一次请求的消息顺序末尾为 `user, assistant[tool_calls], user`，第 3 步的 `write` 调用没有执行，第 4 步随即开始。
+- 预期：迭代次数用完时停止后续各步，并记终止原因 `max_iterations`；或者在进入下一步前为未执行的工具调用补上“未执行”的工具结果。
+- 影响：所有走 `_execute_self` 多步计划的节点（L 组根节点等）在步骤较多时会直接失败；L 组基线因此偏低，不能作为现有规划方式的真实水平。
+- 范围外的原因：早于本任务；本任务只跑实验，不改业务代码。
+- 补充：I-003 当时只核实了 `_run_workflow`，结论（不成立）对它仍然成立；同类问题实际出现在 `_execute_self`。
