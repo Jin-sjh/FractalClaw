@@ -271,7 +271,8 @@ class EventCollector:
                         # 忽略本版本不认识的字段，较新的事件文件也能读
                         data = {k: v for k, v in data.items() if k in _EVENT_FIELDS}
                         events.append(FractalEvent(**data))
-                    except (json.JSONDecodeError, ValueError):
+                    except (ValueError, KeyError, TypeError):
+                        # 坏行（不是 JSON、不是对象、缺少或不认识 event_type）只跳过这一行
                         continue
         except Exception:
             pass

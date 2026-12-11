@@ -166,6 +166,26 @@ class TestWorkflowLoop:
         assert result.metadata["termination_reason"] == "idle"
         assert provider.call_count == 3
 
+    async def test_workflow_steps_send_tool_definitions(self):
+        # I-002：工作流的每次模型调用（含续接轮次）都带上工具定义
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": "1"}), text("step 1"), text("step 2")],
+            workflow=self._workflow(2),
+        )
+
+        await agent._run_workflow(AgentContext(task=TASK), [])
+
+        assert provider.call_count == 3
+        for tools in provider.tools_seen:
+            assert tools and [t["function"]["name"] for t in tools] == ["fake"]
+
+    async def test_workflow_without_tools_sends_none(self):
+        agent, provider = make_agent([text("only")], tools=[], workflow=self._workflow(1))
+
+        await agent._run_workflow(AgentContext(task=TASK), [])
+
+        assert provider.tools_seen == [None]
+
     async def test_answered_workflow_records_reason(self):
         agent, _ = make_agent([text("one"), text("two")], workflow=self._workflow(2))
 

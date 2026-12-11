@@ -2348,6 +2348,9 @@ class BaseAgent(Agent):
         if self.config.system_prompt:
             system_prompt_section = f"\n## 你的角色和规则\n{self.config.system_prompt}\n"
 
+        # 与普通执行一样把可用工具的定义发给模型；没有工具时不传
+        tools = self._tools.get_tool_schemas() or None
+
         for workflow_step in workflow.steps:
             self._checkpoint()
             self._state = AgentState.THINKING
@@ -2377,14 +2380,14 @@ class BaseAgent(Agent):
             if self._llm.should_compress_context():
                 self._llm.clear_context()
 
-            response = await self._llm.chat(step_prompt)
+            response = await self._llm.chat(step_prompt, tools=tools)
             self._iteration += 1
 
             if response.tool_calls:
                 tool_history.extend(await self._act(response.tool_calls))
                 while await self._should_continue() and self._iteration < self.config.max_iterations:
                     self._iteration += 1
-                    response = await self._llm.continue_chat()
+                    response = await self._llm.continue_chat(tools=tools)
                     if response.tool_calls:
                         tool_history.extend(await self._act(response.tool_calls))
                     else:

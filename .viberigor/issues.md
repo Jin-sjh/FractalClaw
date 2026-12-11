@@ -18,7 +18,7 @@
 
 ## I-002 工作流步骤不向模型发送工具定义
 
-- 状态：待提交
+- 状态：已修复（执行段 3，L1 任务）
 - 严重程度：中
 - 发现于：2026-12-11，small-model-delegation-harness，阶段 5（审查第 1–9 组），提交 fb6a94c
 - 位置：src/fractalclaw/agent/base.py:2378（`_run_workflow` 中的 `await self._llm.chat(step_prompt)`），以及其后的 `continue_chat()`
@@ -27,10 +27,11 @@
 - 复现：读代码可见；测试中的脚本化模型不看 `tools` 参数，所以现有测试照样能触发工具调用。真实模型下的表现未核实。
 - 影响：使用 `workflow` 配置的 Agent 无法通过标准的函数调用使用工具。
 - 范围外的原因：早于本变更；本变更只给工作流路径加了循环上限和终止原因。
+- 补充：2026-12-11 核实：脚本化模型记录到工作流两次调用的 `tools` 都是 None，普通执行都带工具定义。修复：`_run_workflow` 取一次 `get_tool_schemas()`，在每步的 `chat` 和续接的 `continue_chat` 中传入；没有工具时传 None，与普通执行一致。新增 `tests/test_agent_loop.py::TestWorkflowLoop::test_workflow_steps_send_tool_definitions`（修复前失败、修复后通过）和 `test_workflow_without_tools_sends_none`。随项目提供的 Agent 中只有 `agent_search_tool` 是带工具的工作流，它的 3 个工具从此能被模型调用；`agent_intent_recognition` 没有工具，不受影响。未用真实模型验证。
 
 ## I-003 工作流步骤因迭代上限结束时，未执行的工具调用留在对话历史里
 
-- 状态：待提交
+- 状态：已放弃（无法复现，2026-12-11 用户同意）
 - 严重程度：中
 - 发现于：2026-12-11，small-model-delegation-harness，阶段 5（审查第 1–9 组），提交 fb6a94c
 - 位置：src/fractalclaw/agent/base.py:2383–2391（`_run_workflow` 的步内工具循环）
@@ -39,10 +40,11 @@
 - 复现：工作流配置 `max_iterations` 很小、模型持续返回工具调用、步骤数大于 1。OpenAI 兼容接口是否因此拒绝下一次请求：未核实。
 - 影响：后续步骤的请求可能被提供方拒绝，或模型看到不完整的历史。
 - 范围外的原因：早于本变更。
+- 补充：2026-12-11 核实不成立。步内循环先执行每条回复的工具调用、写入工具结果，再检查迭代上限，所以退出时最后一条带工具调用的回复已有结果。用脚本化模型跑了三种结束方式（迭代上限 `max_iterations=2`、调用错误上限、空转上限），两步工作流并开启反思，检查发给模型的每一次请求，没有一次带着缺少工具结果的工具调用。条目原来的描述是读代码时的误判。
 
 ## I-004 EventCollector.read_events 遇到缺少 event_type 的行时静默丢弃其后的全部事件
 
-- 状态：待提交
+- 状态：已修复（执行段 3，L1 任务）
 - 严重程度：低
 - 发现于：2026-12-11，small-model-delegation-harness，阶段 5（审查第 1–9 组），提交 fb6a94c
 - 位置：src/fractalclaw/monitor/events.py:268–277（`read_events`）
@@ -51,3 +53,4 @@
 - 复现：事件文件写入 `{"task_id": "t"}` 一行，其后再写一条正常事件；`read_events` 返回的列表里没有后面那条。未运行验证。
 - 影响：监控界面和依赖 `read_events` 的地方看到的事件不完整。`trace_cli` 用自己的 `load_events`，不受影响。
 - 范围外的原因：早于本变更。
+- 补充：2026-12-11 运行验证：一条正常事件、一行 `{"task_id": "t"}`、再一条正常事件，`read_events` 只返回 1 条。不是对象的 JSON 行（如 `[1, 2]`）会抛 `TypeError`，同样中止读取。修复：内层改为捕获 `ValueError`、`KeyError`、`TypeError`（`JSONDecodeError` 是 `ValueError` 的子类），坏行只跳过这一行。新增 `tests/test_monitor_events_characterization.py::TestEventCollectorPersistence::test_read_events_skips_malformed_lines_and_keeps_reading`（修复前失败、修复后通过）。`src/` 里目前没有调用 `read_events` 的地方，实际影响很小。

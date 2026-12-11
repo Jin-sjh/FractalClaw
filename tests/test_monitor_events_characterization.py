@@ -87,6 +87,29 @@ class TestEventCollectorPersistence:
         assert len(collector.read_events("task_d")) == 1
         assert collector.read_events("missing_task") == []
 
+    def test_read_events_skips_malformed_lines_and_keeps_reading(self, tmp_path):
+        # I-004：缺少 event_type 的行、不是 JSON 对象的行只跳过这一行
+        collector = EventCollector(workspace_root=tmp_path)
+        collector.set_task("task_g")
+        collector.emit(FractalEvent(event_type=EventType.TASK_STARTED, task_id="task_g"))
+        with collector._event_file.open("a", encoding="utf-8") as f:
+            bad_lines = [
+                '{"task_id": "task_g"}',  # 缺少 event_type
+                "[1, 2]",  # 不是对象
+                '"text"',
+                "not json",
+                '{"event_type": "no_such_type"}',
+            ]
+            f.write("\n".join(bad_lines) + "\n")
+        collector.emit(FractalEvent(event_type=EventType.TASK_COMPLETED, task_id="task_g"))
+
+        events = collector.read_events()
+
+        assert [e.event_type for e in events] == [
+            EventType.TASK_STARTED,
+            EventType.TASK_COMPLETED,
+        ]
+
     def test_read_events_without_file_returns_empty(self, tmp_path):
         collector = EventCollector(workspace_root=tmp_path)
 
