@@ -11,22 +11,30 @@
         checks:
           - file: hello.py            # 文件存在
             pattern: "def hello"      # 可选：内容匹配该正则
-          - command: python -m pytest -q   # 在产物目录中运行，退出码为 0
+          - command: python -m pytest -q   # 在产物目录中运行，退出码为 0；不经过 shell，
+                                           # 参数按 POSIX 规则拆分，开头的 python 指当前解释器
             timeout: 120                    # 可选，秒
 """
 
 from __future__ import annotations
 
+import os
 import re
+import shlex
+import signal
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
 import yaml
 
+from fractalclaw.common.redact import is_secret_name, redact, secret_values
+
 SPLITS = ("dev", "holdout")
 DEFAULT_COMMAND_TIMEOUT = 120.0
+OUTPUT_TAIL_CHARS = 500
 
 
 class TaskSetError(ValueError):
@@ -102,7 +110,12 @@ def _parse_check(raw: Any, label: str, index: int) -> Check:
         command = raw["command"]
         if not isinstance(command, str) or not command.strip():
             raise TaskSetError(f"{where}的 command 为空")
-        timeout = float(raw.get("timeout", DEFAULT_COMMAND_TIMEOUT))
+        try:
+            timeout = float(raw.get("timeout", DEFAULT_COMMAND_TIMEOUT))
+        except (TypeError, ValueError):
+            raise TaskSetError(f"{where}的 timeout 不是数字：{raw.get('timeout')!r}") from None
+        if timeout <= 0:
+            raise TaskSetError(f"{where}的 timeout 必须大于 0")
         return Check(kind="command", command=command, timeout=timeout)
     raise TaskSetError(f"{where}既没有 file 也没有 command")
 
@@ -171,29 +184,95 @@ def _evaluate_check(check: Check, workdir: Path) -> dict[str, Any]:
         }
 
     try:
-        completed = subprocess.run(
-            check.command,
-            shell=True,
-            cwd=workdir,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            timeout=check.timeout,
-        )
-    except subprocess.TimeoutExpired:
+        argv = command_argv(check.command or "")
+    except ValueError as exc:
+        return {"check": check.describe(), "passed": False, "detail": f"命令无法解析：{exc}"}
+    returncode, output = _run_command(argv, workdir, check.timeout)
+    if returncode is None:
         return {
             "check": check.describe(),
             "passed": False,
             "detail": f"超时（{check.timeout:g} 秒）",
+            "output_tail": output,
         }
-    output = (completed.stdout + completed.stderr)[-500:]
     return {
         "check": check.describe(),
-        "passed": completed.returncode == 0,
-        "detail": f"退出码 {completed.returncode}",
+        "passed": returncode == 0,
+        "detail": f"退出码 {returncode}",
         "output_tail": output,
     }
+
+
+def command_argv(command: str) -> list[str]:
+    """把检查命令拆成参数列表。按 POSIX 规则拆分，不经过 shell；开头的 python 换成当前解释器。
+
+    不用 shell 是为了让产物目录里的 python.bat 之类无法顶替解释器，也让超时能结束整棵进程树。
+    """
+    argv = shlex.split(command, posix=True)
+    if not argv:
+        raise ValueError("命令为空")
+    if argv[0] in ("python", "python3"):
+        argv[0] = sys.executable
+    return argv
+
+
+def _check_env() -> dict[str, str]:
+    """检查命令的环境：去掉名称像密钥的变量，被测代码拿不到模型凭据。"""
+    return {name: value for name, value in os.environ.items() if not is_secret_name(name)}
+
+
+def _run_command(argv: list[str], workdir: Path, timeout: float) -> tuple[Optional[int], str]:
+    """运行检查命令，返回 (退出码, 输出末尾)。超时返回的退出码为 None，并结束整棵进程树。"""
+    secrets = secret_values()
+    kwargs: dict[str, Any] = {}
+    if os.name == "nt":
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs["start_new_session"] = True
+    try:
+        process = subprocess.Popen(
+            argv,
+            cwd=workdir,
+            env=_check_env(),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            **kwargs,
+        )
+    except OSError as exc:
+        return 127, redact(f"无法启动命令：{exc}", secrets)
+    try:
+        raw, _ = process.communicate(timeout=timeout)
+        returncode: Optional[int] = process.returncode
+    except subprocess.TimeoutExpired:
+        _kill_tree(process)
+        try:
+            raw, _ = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            raw = b""
+        returncode = None
+    output = raw.decode("utf-8", errors="replace")[-OUTPUT_TAIL_CHARS:]
+    return returncode, redact(output, secrets)
+
+
+def _kill_tree(process: subprocess.Popen) -> None:
+    """结束命令及其启动的全部子进程；只结束直接子进程时，孙进程会一直占着输出管道。"""
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=30,
+            )
+        else:
+            os.killpg(process.pid, signal.SIGKILL)
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        process.kill()
+    except OSError:
+        pass
 
 
 def evaluate_task(task: ExperimentTask, workdir: str | Path) -> EvaluationResult:

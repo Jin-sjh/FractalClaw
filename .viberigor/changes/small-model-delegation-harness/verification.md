@@ -58,6 +58,8 @@
 | 意见 | 来源 | 处理 |
 |---|---|---|
 | bash 工具超时或取消时只在 shell 仍存活时杀进程树，后台子进程（`cmd &`、`start /b`）存活 | 组 1–9 审查（工具层） | 已修：无论 shell 是否退出都终止进程树；Windows 上 shell 已退出时不杀根 PID、只杀命令启动后创建的子进程。测试 test_timeout_kills_background_child_after_shell_exits |
+| 提供方 OpenAICompatibleProvider.stream 在已交出内容后遇 429 仍自行重试，回复文本重复（如 HelHello）；早于本变更 | 组 1–9 审查（LLM 层） | 已修（f07263e）：已交出内容后不在提供方内重试，交给引擎整体重试（引擎重试会丢弃部分分块）。测试 TestProviderStreamRetry |
+| 实验验收命令用 shell=True 运行：Windows 上超时只结束 shell，孙进程占着输出管道使整批卡住；产物目录中的 python.bat 可顶替解释器；命令继承模型凭据、输出未脱敏；stdin 未关闭；timeout 格式错误时报错不点名任务 | 组 1–9 审查（实验层） | 已修：命令按 POSIX 规则拆参、不经 shell，开头的 python 换成当前解释器；独立进程组，超时结束整棵树；stdin 为 DEVNULL；环境去掉密钥名变量，输出按密钥值脱敏；timeout 校验点名任务。测试 TestChecks 新增 5 条、test_malformed_tasks 新增 1 条 |
 
 ## QA
 

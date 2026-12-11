@@ -4,6 +4,7 @@ import json
 import shutil
 import sys
 import textwrap
+import time
 from pathlib import Path
 
 import pytest
@@ -93,6 +94,10 @@ class TestTaskSetLoading:
                 "bad-regex",
             ),
             ("- split: dev\n  task: a\n  checks: [{file: a}]", "#1"),
+            (
+                "- id: bad-timeout\n  split: dev\n  task: a\n  checks: [{command: python x.py, timeout: soon}]",
+                "bad-timeout",
+            ),
         ],
     )
     def test_malformed_tasks(self, tmp_path, task_body, needle):
@@ -132,6 +137,46 @@ class TestChecks:
 
         (work / "main.py").write_text("print('ok')\n", encoding="utf-8")
         assert evaluate_task(task, work).passed
+
+    @staticmethod
+    def _command(command, timeout=120.0):
+        return ExperimentTask(
+            id="c", text="t", split="dev", checks=[Check(kind="command", command=command, timeout=timeout)]
+        )
+
+    def test_timeout_stops_grandchild_holding_output(self, tmp_path):
+        # 子进程再启动一个长时间运行的孙进程：超时后不能一直等孙进程放开输出管道
+        command = (
+            'python -c "import subprocess, sys, time; '
+            "subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+            'time.sleep(60)"'
+        )
+        started = time.monotonic()
+        result = evaluate_task(self._command(command, timeout=2), tmp_path)
+        assert time.monotonic() - started < 15
+        assert not result.passed
+        assert "超时" in result.checks[0]["detail"]
+
+    def test_python_in_workdir_cannot_fake_a_pass(self, tmp_path):
+        # 产物目录里的 python.bat / python 脚本不能顶替解释器
+        (tmp_path / "python.bat").write_text("@exit /b 0\n", encoding="utf-8")
+        (tmp_path / "python").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        result = evaluate_task(self._command('python -c "raise SystemExit(1)"'), tmp_path)
+        assert not result.passed
+
+    def test_command_does_not_see_secret_env(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FAKE_PROVIDER_API_KEY", "sk-fake-secret-value")
+        command = "python -c \"import os, sys; sys.exit(1 if 'FAKE_PROVIDER_API_KEY' in os.environ else 0)\""
+        assert evaluate_task(self._command(command), tmp_path).passed
+
+    def test_command_output_is_redacted(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("FAKE_PROVIDER_API_KEY", "sk-fake-secret-value")
+        result = evaluate_task(self._command("python -c \"print('sk-fake-secret-value')\""), tmp_path)
+        assert "sk-fake-secret-value" not in result.checks[0]["output_tail"]
+
+    def test_command_gets_empty_stdin(self, tmp_path):
+        result = evaluate_task(self._command('python -c "import sys; sys.exit(len(sys.stdin.read()))"', 10), tmp_path)
+        assert result.passed
 
     def test_missing_workdir_fails(self, tmp_path):
         task = self._task(tmp_path).tasks[0]
