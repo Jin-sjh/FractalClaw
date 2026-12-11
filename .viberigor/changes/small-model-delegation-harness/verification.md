@@ -57,6 +57,7 @@
 
 | 意见 | 来源 | 处理 |
 |---|---|---|
+| bash 工具超时或取消时只在 shell 仍存活时杀进程树，后台子进程（`cmd &`、`start /b`）存活 | 组 1–9 审查（工具层） | 已修：无论 shell 是否退出都终止进程树；Windows 上 shell 已退出时不杀根 PID、只杀命令启动后创建的子进程。测试 test_timeout_kills_background_child_after_shell_exits |
 
 ## QA
 

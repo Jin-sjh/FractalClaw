@@ -107,6 +107,29 @@ class TestBashCancellation:
         await asyncio.sleep(0.3)
         assert not _pid_alive(int(pid_file.read_text()))
 
+    async def test_timeout_kills_background_child_after_shell_exits(self, tmp_path):
+        # shell 立即退出，后台子进程仍持有输出管道：超时后它也要被结束
+        pid_file = tmp_path / "pid.txt"
+        script = tmp_path / "sleeper.py"
+        script.write_text(
+            "import os, time\n"
+            f"open(r'{pid_file}', 'w').write(str(os.getpid()))\n"
+            "time.sleep(30)\n",
+            encoding="utf-8",
+        )
+        if os.name == "nt":
+            command = f'start /b "" "{sys.executable}" "{script}"'
+        else:
+            command = f'"{sys.executable}" "{script}" &'
+        manager = ToolManager(ToolConfig(), workspace_path=str(tmp_path))
+        manager.register_tool(BashTool())
+
+        call = await manager.execute("bash", {"command": command, "timeout": 6})
+
+        assert "timed out" in call.result.output
+        await asyncio.sleep(0.3)
+        assert not _pid_alive(int(pid_file.read_text()))
+
 
 # ---- Agent 树：运行上下文、结束状态与停止（任务 4.4）
 

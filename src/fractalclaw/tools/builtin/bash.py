@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import platform
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Optional
@@ -184,8 +185,11 @@ def _new_process_group_kwargs() -> dict:
     return {"start_new_session": True}
 
 
-def _terminate_tree_windows(root_pid: int) -> bool:
+def _terminate_tree_windows(root_pid: int, root_exited_since: Optional[float] = None) -> bool:
     """用进程快照找出 root_pid 的全部后代并逐个终止。成功返回 True，失败时由调用方退回 taskkill。
+
+    root_exited_since 不为空表示 shell 已退出：其 PID 可能已被复用，所以不终止 root_pid 本身，
+    只终止在该时间（命令启动时刻，Unix 秒）之后创建的子进程。
 
     taskkill 在本机上需要 2 秒以上，直接调用 Win32 接口可以立即结束。
     """
@@ -243,7 +247,12 @@ def _terminate_tree_windows(root_pid: int) -> bool:
 
         # PID 会被复用：只把创建时间不早于父进程的进程当作它的子进程
         order: list[int] = []
-        stack = [(root_pid, created_at(root_pid))]
+        if root_exited_since is None:
+            root_created = created_at(root_pid)
+        else:
+            # FILETIME：1601 年起的 100 纳秒数；留 1 秒余量
+            root_created = int((root_exited_since - 1 + 11644473600) * 10_000_000)
+        stack = [(root_pid, root_created)]
         while stack:
             pid, parent_created = stack.pop()
             order.append(pid)
@@ -255,6 +264,8 @@ def _terminate_tree_windows(root_pid: int) -> bool:
                     continue
                 stack.append((child, child_created))
         # 先终止后代，最后终止 shell
+        if root_exited_since is not None:
+            order.remove(root_pid)
         for pid in reversed(order):
             handle = kernel32.OpenProcess(PROCESS_TERMINATE, False, pid)
             if handle:
@@ -265,24 +276,29 @@ def _terminate_tree_windows(root_pid: int) -> bool:
         return False
 
 
-async def _kill_process_tree(process: asyncio.subprocess.Process) -> None:
-    """终止 shell 及其启动的全部子进程。只杀 shell 时，孙进程会继续占用输出管道。"""
-    if process.returncode is None:
-        try:
-            if os.name == "nt":
-                if not _terminate_tree_windows(process.pid):
-                    killer = await asyncio.create_subprocess_exec(
-                        "taskkill", "/F", "/T", "/PID", str(process.pid),
-                        stdout=asyncio.subprocess.DEVNULL,
-                        stderr=asyncio.subprocess.DEVNULL,
-                    )
-                    await killer.wait()
-            else:
-                import signal
+async def _kill_process_tree(process: asyncio.subprocess.Process, started_at: float) -> None:
+    """终止 shell 及其启动的全部子进程。只杀 shell 时，孙进程会继续占用输出管道。
 
-                os.killpg(process.pid, signal.SIGKILL)
-        except (ProcessLookupError, OSError):
-            pass
+    shell 已经退出时也要清理：后台启动的子进程（`cmd &`、`start /b`）比 shell 活得久。
+    """
+    try:
+        if os.name == "nt":
+            exited_since = None if process.returncode is None else started_at
+            if not _terminate_tree_windows(process.pid, exited_since):
+                killer = await asyncio.create_subprocess_exec(
+                    "taskkill", "/F", "/T", "/PID", str(process.pid),
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                await killer.wait()
+        else:
+            import signal
+
+            # 进程组 ID 等于 shell 的 PID（start_new_session），shell 退出后组内进程仍可寻址
+            os.killpg(process.pid, signal.SIGKILL)
+    except (ProcessLookupError, OSError):
+        pass
+    if process.returncode is None:
         try:
             process.kill()
         except ProcessLookupError:
@@ -300,6 +316,7 @@ async def _communicate(
 ) -> tuple[str, bytes, bytes]:
     """等待命令结束，期间响应取消。返回 (结果, stdout, stderr)，结果为 done、timeout 或 cancelled。"""
     loop = asyncio.get_running_loop()
+    started_at = time.time()
     deadline = loop.time() + timeout
     communicate = asyncio.ensure_future(process.communicate())
     try:
@@ -316,10 +333,10 @@ async def _communicate(
                 outcome = "cancelled"
                 break
     except asyncio.CancelledError:
-        await _kill_process_tree(process)
+        await _kill_process_tree(process, started_at)
         communicate.cancel()
         raise
-    await _kill_process_tree(process)
+    await _kill_process_tree(process, started_at)
     try:
         await asyncio.wait_for(communicate, timeout=2)
     except (asyncio.TimeoutError, asyncio.CancelledError):
