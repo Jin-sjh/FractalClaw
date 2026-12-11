@@ -15,31 +15,27 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 from experiments.harness.groups import GroupConfig, apply_group, load_groups
 from experiments.harness.metrics import format_table, summarize_groups
 from experiments.harness.runner import AgentBuilder, ExperimentRunner
 from experiments.harness.taskset import ExperimentTask, TaskSetError, load_taskset
 from fractalclaw.agent.base import Agent, AgentConfig
+from fractalclaw.memory import MemoryConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_GROUPS_FILE = REPO_ROOT / "experiments" / "groups.yaml"
 DEFAULT_OUTPUT_DIR = REPO_ROOT / "experiments" / "results"
 
 
-def build_real_agent(group: GroupConfig, task: ExperimentTask, config: AgentConfig) -> Agent:
-    """用真实模型构造根节点：提供方取自 .env，配置默认值取自 configs/settings.yaml。"""
-    if not group.model:
-        raise ValueError(
-            f"对照组 {group.name} 没有配置模型：在 experiments/groups.yaml 的 models 中填写 "
-            f"{group.model_role or 'model'} 对应的模型标识"
-        )
+def _make_provider(group: GroupConfig) -> Any:
+    """按对照组创建模型提供方，凭据取自 .env。"""
     from dotenv import load_dotenv
 
-    from fractalclaw.agent.factory import AgentFactory
     from fractalclaw.llm import ProviderPool
 
     load_dotenv(REPO_ROOT / ".env")
@@ -47,7 +43,45 @@ def build_real_agent(group: GroupConfig, task: ExperimentTask, config: AgentConf
     provider = ProviderPool().get_provider(provider_name)
     if provider is None:
         raise ValueError(f"无法创建提供方 {provider_name}，请检查 .env 中的凭据")
-    factory = AgentFactory(config_dir=REPO_ROOT / "configs", llm_provider=provider)
+    return provider
+
+
+def isolated_memory_config(global_memory_path: str) -> MemoryConfig:
+    """实验用的记忆配置：只保留本次运行内的记忆，不读写项目记忆、会话、日志和共享的全局记忆。
+
+    设计子系统 12 要求实验中关闭项目记忆和长期记忆，否则前面任务留下的记忆会带进后面的任务。
+    """
+    return MemoryConfig(
+        enable_persistence=False,
+        enable_session_save=False,
+        enable_daily_log=False,
+        enable_working_memory=False,
+        heartbeat_interval_hours=0,
+        global_memory_path=global_memory_path,
+    )
+
+
+def build_real_agent(group: GroupConfig, task: ExperimentTask, config: AgentConfig) -> Agent:
+    """用真实模型构造根节点：提供方取自 .env，配置默认值取自 configs/settings.yaml。
+
+    根节点和它运行中派生的子节点都用 isolated_memory_config，全局记忆放在本次运行独有的临时目录。
+    """
+    if not group.model:
+        raise ValueError(
+            f"对照组 {group.name} 没有配置模型：在 experiments/groups.yaml 的 models 中填写 "
+            f"{group.model_role or 'model'} 对应的模型标识"
+        )
+    from fractalclaw.agent.factory import AgentFactory
+
+    memory_dir = tempfile.mkdtemp(prefix=f"fractalclaw-exp-{group.name}-{task.id}-")
+
+    class _ExperimentFactory(AgentFactory):
+        def _build_memory_config(self) -> MemoryConfig:
+            return isolated_memory_config(memory_dir)
+
+    provider = _make_provider(group)
+    factory = _ExperimentFactory(config_dir=REPO_ROOT / "configs", llm_provider=provider)
+    config.memory_config = isolated_memory_config(memory_dir)
     if config.plan_config is None:
         config.plan_config = factory._build_plan_config()
     if config.llm_config is None:

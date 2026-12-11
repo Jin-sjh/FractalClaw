@@ -631,3 +631,28 @@ class TestBaselineCommandErrors:
         )
         assert code == 2
         assert "Z" in capsys.readouterr().err
+
+
+class TestRealAgentMemory:
+    def test_root_and_children_use_isolated_memory(self, monkeypatch):
+        # 不调用真实模型：替换提供方后，检查根节点和工厂为子节点构造的记忆配置
+        from experiments import baseline
+        from experiments.harness.groups import GroupConfig
+        from fractalclaw.agent.base import AgentConfig, AgentRole
+
+        monkeypatch.setattr(baseline, "_make_provider", lambda group: object())
+        group = GroupConfig(name="A", description="d", model="m", model_role="strong", allow_delegation=False)
+        task = _task("t1")
+
+        agent = baseline.build_real_agent(group, task, AgentConfig(name="root", role=AgentRole.ROOT))
+
+        root_memory = agent.config.memory_config
+        child_memory = agent._factory._build_memory_config()
+        for memory in (root_memory, child_memory):
+            assert memory.enable_persistence is False
+            assert memory.enable_session_save is False
+            assert memory.enable_daily_log is False
+            assert memory.enable_working_memory is False
+        assert root_memory.global_memory_path
+        assert child_memory.global_memory_path == root_memory.global_memory_path
+        assert "content" not in Path(root_memory.global_memory_path).parts[-3:]

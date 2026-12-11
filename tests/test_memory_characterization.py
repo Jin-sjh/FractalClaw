@@ -135,3 +135,23 @@ class TestSessionManager:
         manager = SessionManager(tmp_path, agent_id="agent06", agent_name="Root")
 
         assert manager.finish() == {}
+
+
+class TestGlobalMemoryPath:
+    async def test_configured_path_is_used(self, tmp_path):
+        # 实验要求每次运行用各自的全局记忆目录，不读写包内共享的 content/memory
+        from fractalclaw.memory.manager import MemoryManager
+        from fractalclaw.memory.models import MemoryConfig
+
+        manager = MemoryManager(
+            MemoryConfig(
+                enable_persistence=False,
+                enable_session_save=False,
+                enable_daily_log=False,
+                enable_working_memory=False,
+                global_memory_path=str(tmp_path / "isolated"),
+            )
+        )
+        await manager.initialize()
+
+        assert manager._global_store.base_path == tmp_path / "isolated" / "memory"

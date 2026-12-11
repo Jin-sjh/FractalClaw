@@ -53,7 +53,9 @@ class MemoryManager:
             await self._store.initialize()
         if self._workspace_path:
             self._sharing = MemorySharing(self._workspace_path)
-        self._global_store = GlobalMemoryStore()
+        # 配置了 global_memory_path 时用它（实验为每次运行指定独立目录），否则用包内的默认位置
+        global_path = self.config.global_memory_path
+        self._global_store = GlobalMemoryStore(Path(global_path) if global_path else None)
         await self._global_store.initialize()
         if self.config.enable_working_memory:
             self._working_memory = WorkingMemoryManager(self._global_store.base_path)
