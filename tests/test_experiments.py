@@ -578,3 +578,46 @@ class TestBaselineTaskSet:
         shutil.copytree(REFERENCE_DIR / task_id, done)
         (done / path).write_text(content, encoding="utf-8")
         assert not evaluate_task(task, done).passed
+
+
+class TestBaselineCommandErrors:
+    """命令行的错误路径：配置不全时在运行任何任务之前报错退出，不写结果文件。"""
+
+    TASKS = "tasks:\n  - id: t1\n    split: dev\n    task: create hello.py\n    checks:\n      - file: hello.py\n"
+
+    async def _run(self, tmp_path, *extra):
+        from experiments import baseline
+
+        out_dir = tmp_path / "results"
+        code = await baseline.run_baseline(["--output-dir", str(out_dir), *extra])
+        return code, out_dir
+
+    async def test_group_without_model_stops_before_running(self, tmp_path, capsys):
+        tasks = _write(tmp_path, self.TASKS)
+        groups_file = _write(
+            tmp_path, GROUPS.replace("strong: strong-model", "strong: null"), "groups.yaml"
+        )
+
+        code, out_dir = await self._run(
+            tmp_path, "--tasks", str(tasks), "--groups-file", str(groups_file), "--groups", "A,B"
+        )
+
+        assert code == 2
+        assert not out_dir.exists()
+        err = capsys.readouterr().err
+        assert "A" in err and "strong" in err
+
+    async def test_missing_task_file(self, tmp_path, capsys):
+        code, out_dir = await self._run(tmp_path, "--tasks", str(tmp_path / "missing.yaml"))
+        assert code == 2
+        assert "missing.yaml" in capsys.readouterr().err
+        assert not out_dir.exists()
+
+    async def test_unknown_group(self, tmp_path, capsys):
+        tasks = _write(tmp_path, self.TASKS)
+        groups_file = _write(tmp_path, GROUPS, "groups.yaml")
+        code, _ = await self._run(
+            tmp_path, "--tasks", str(tasks), "--groups-file", str(groups_file), "--groups", "Z"
+        )
+        assert code == 2
+        assert "Z" in capsys.readouterr().err

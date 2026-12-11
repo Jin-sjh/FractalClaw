@@ -22,7 +22,7 @@ from typing import Optional
 from experiments.harness.groups import GroupConfig, apply_group, load_groups
 from experiments.harness.metrics import format_table, summarize_groups
 from experiments.harness.runner import AgentBuilder, ExperimentRunner
-from experiments.harness.taskset import ExperimentTask, load_taskset
+from experiments.harness.taskset import ExperimentTask, TaskSetError, load_taskset
 from fractalclaw.agent.base import Agent, AgentConfig
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -74,9 +74,24 @@ async def run_baseline(
     argv: Optional[list[str]] = None, agent_builder: Optional[AgentBuilder] = None
 ) -> int:
     args = _parse_args(argv)
-    taskset = load_taskset(args.tasks)
-    groups = load_groups(args.groups_file)
     group_names = [g.strip() for g in args.groups.split(",") if g.strip()]
+    # 配置问题在运行任何任务之前报出：否则每个任务都记为失败，结果文件看起来像一次真实的 0% 基线
+    try:
+        taskset = load_taskset(args.tasks)
+        groups = load_groups(args.groups_file)
+        selected = groups.select(group_names)
+    except (OSError, TaskSetError, ValueError) as exc:
+        print(f"错误：{exc}", file=sys.stderr)
+        return 2
+    if agent_builder is None:
+        unconfigured = [g for g in selected if not g.model]
+        if unconfigured:
+            names = "、".join(f"{g.name}（{g.model_role or 'model'}）" for g in unconfigured)
+            print(
+                f"错误：对照组 {names} 没有配置模型，请在 {args.groups_file} 的 models 中填写",
+                file=sys.stderr,
+            )
+            return 2
     tasks = taskset.select(None if args.split == "all" else args.split)
     if not tasks:
         print(f"任务集 {taskset.name} 中没有 split={args.split} 的任务", file=sys.stderr)
