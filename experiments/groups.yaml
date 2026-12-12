@@ -3,9 +3,11 @@
 # 强模型与小模型由用户于 2026-12-11 确定，标识对应 configs/models.yaml 中的条目。
 # 脚本化测试不使用这里的模型。
 
+# 2026-12-12：v2 基线显示 deepseek-flash 不比强模型弱，用户决定把小模型换成本机 Ollama 的 qwen2.5-coder:3b；
+# 用 Modelfile 派生 qwen2.5-coder-32k:3b，上下文 32768（Ollama 默认窗口较小，会截断长提示）。
 models:
   strong: deepseek-v4-pro
-  small: deepseek-flash
+  small: qwen2.5-coder-32k:3b
 
 # 实验默认开启硬上限；组里没有写的项取这里的值。
 # max_cost：默认每次 0.10 美元（小模型）。强模型的 A、L 组在组里另设每次 0.30 美元：
@@ -26,6 +28,8 @@ groups:
   B:
     description: 小模型单独完成（下限）
     model_role: small
+    # 小模型在本机 Ollama 上；不写时取 .env 的 DEFAULT_PROVIDER（deepseek），请求会发错地方
+    provider: ollama
     allow_delegation: false
   L:
     description: 现有规划方式加强模型（现有规划方式的基线）

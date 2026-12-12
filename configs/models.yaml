@@ -278,7 +278,33 @@ models:
       instruction_following: 7
     context_window: 1048576
     max_output_tokens: 32768
-    description: "DeepSeek-V4.1-Flash，实验中的小模型"
+    description: "DeepSeek-V4.1-Flash，v2 基线中的小模型（结果显示不比强模型弱）"
+    enabled: true
+
+  # 本机 Ollama 运行（CPU），不产生接口费用。
+  # 提供方地址取环境变量 OLLAMA_BASE_URL，需带 /v1，例如 http://localhost:11434/v1
+  - id: qwen2.5-coder-32k:3b
+    name: qwen2.5-coder-32k:3b
+    provider: ollama
+    tags:
+      - text
+      - code
+      - cost_effective
+    api_config:
+      base_url: http://127.0.0.1:11434/v1
+    pricing:
+      input_price_per_1k: 0.0
+      output_price_per_1k: 0.0
+      currency: USD
+    capabilities:
+      reasoning: 3
+      coding: 4
+      creativity: 3
+      analysis: 3
+      instruction_following: 4
+    context_window: 32768
+    max_output_tokens: 8192
+    description: "Qwen2.5-Coder-3B（Modelfile 设 num_ctx 32768），本机 Ollama，实验中的小模型（2026-12-12 起）"
     enabled: true
 
   - id: qwen-max

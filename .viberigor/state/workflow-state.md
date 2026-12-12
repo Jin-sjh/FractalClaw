@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 4（补做真实模型的端到端运行和三组基线，CP0、CP1）
 - 分支：main
-- 当前阶段与步骤：S4-6 v2 基线已跑完，CP1 待用户判定
+- 当前阶段与步骤：S4-7 换本机小模型重跑 B 组已完成，CP1 待用户判定
 - 当前需求及其目录：无。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
 - 推送：用户于 2026-12-11 要求把 main 直接推送到 origin（不开 PR），含执行段 4 的全部提交
-- 下一动作：用户决定 CP1 的处理（换更弱的小模型，或接受 flash 不弱于 pro 的结论）；I-005、I-007 待用户决定
+- 下一动作：用户决定 CP1 是否按 qwen2.5-coder 3B 的结果判通过（B 组失败全是不会调用工具），或再换一个能调用工具的小模型；I-005、I-007、I-008 待用户决定
 - 最后更新时间：2026-12-12
 
 ### 待决事项
@@ -200,4 +200,5 @@
 | S4-3 | 10.2 / CP1 | 跑三组基线，记录指标表，按门槛判定 CP1 | vr-verification-before-completion | 已跑完，CP1 待判定 | 开发集 8 条 × 3 组，结果 `experiments/results/20261211-205716.json`。A：7/8（87.5%），0.2856 美元，唯一失败 csv-report 是成本到达每次上限 0.10（budget_exceeded）；B：8/8（100%），0.0986 美元；L：6/8（75%），0.5300 美元，三次运行以 400 结束（I-006），其中 csv-report 的检查仍全过。执行段 4 合计花费约 0.94 美元（含 10.1 与 `fractal task` 的一次意图分析）。判断：小模型全部通过、A 的失败来自费用上限而不是能力，任务集区分不出强弱模型，属于“任务集太简单”；L 组受 I-006 影响偏低。CP1 不通过的判定待用户确认 | 等用户决定：先修 I-006、再重选任务集后重跑 |
 | S4-4 | I-006 修复（L1） | 回归测试先失败后通过，全量通过 | vr-systematic-debugging、vr-test-driven-development | 已完成 | `agent/base.py` 的 `_execute_self` 每步开始前检查迭代次数；新测试修复前失败（第 3 次请求带着没有结果的工具调用）、修复后通过；全量 `pytest tests/ -q` 381 passed，`ruff check .` 1077、`mypy src/fractalclaw` 374，均未增加。用户于 2026-12-11 决定先修 I-006 | 重选任务集，三组重跑 |
 | S4-5 | 任务集 v2 草案 | 更难的任务集，验收条件经参考实现和错误写法验证 | — | 已完成（用户 2026-12-11 确认） | `experiments/tasks/baseline_v2.yaml`：dev 8 条（expr-eval、ttl-lru-cache、free-slots、semver、ledger-fix、build-order、cjk-table、upgrade-impact），holdout 4 条（roman-strict、sales-report、path-normalize、queue-decision）。12 份参考实现全部通过；每条任务各造一种典型错误写法，12 条全部至少一项检查失败。参考实现和错误写法放在会话临时目录，未入库。用户于 2026-12-11 要求起草 | — |
-| S4-6 | v2 基线 / CP1 | 三组在 v2 开发集上重跑，判定 CP1 | vr-verification-before-completion | 已跑完，CP1 待判定 | 费用上限：A、L 每次 0.30，B 每次 0.10，总上限 6 美元（用户 2026-12-11 确认，ff83859）。主结果 `experiments/results/v2/20261211-214817.json`。运行期间电脑于 2026-12-11 22:02 进入待机、次日 08:11 才唤醒（系统日志 Kernel-Power 506/507），A 组 semver、ledger-fix 两次运行因此超时作废；开启保持唤醒后单独重跑，结果 `experiments/results/v2-rerun/20261212-084205.json`。合并后：A 6/8（75%）：expr-eval 答错（-2 ** 2 得 4，且用完迭代次数），semver 检查全过但费用超过 0.30；B 8/8（100%）；L 4/8（50%）：3 次超过 0.30，semver 用完迭代次数只写了一半却记为完成（I-007）。v2 合计花费约 3.54 美元，执行段 4 累计约 4.48 美元。判断：v2 能区分对错（12 种错误写法都被抓到），但 deepseek-flash（V4.1）在这套任务上不弱于 deepseek-v4-pro，这一对模型撑不起“强模型对小模型”的对照；另外 `max_iterations` 默认 10 是 A、L 的主要瓶颈 | 等用户决定：换更弱的小模型，或接受当前结论 |
+| S4-6 | v2 基线 / CP1 | 三组在 v2 开发集上重跑，判定 CP1 | vr-verification-before-completion | 已跑完，CP1 待判定 | 费用上限：A、L 每次 0.30，B 每次 0.10，总上限 6 美元（用户 2026-12-11 确认，ff83859）。主结果 `experiments/results/v2/20261211-214817.json`。运行期间电脑于 2026-12-11 22:02 进入待机、次日 08:11 才唤醒（系统日志 Kernel-Power 506/507），A 组 semver、ledger-fix 两次运行因此超时作废；开启保持唤醒后单独重跑，结果 `experiments/results/v2-rerun/20261212-084205.json`。合并后：A 6/8（75%）：expr-eval 答错（-2 ** 2 得 4，且用完迭代次数），semver 检查全过但费用超过 0.30；B 8/8（100%）；L 4/8（50%）：3 次超过 0.30，semver 用完迭代次数只写了一半却记为完成（I-007）。v2 合计花费约 3.54 美元，执行段 4 累计约 4.48 美元。判断：v2 能区分对错（12 种错误写法都被抓到），但 deepseek-flash（V4.1）在这套任务上不弱于 deepseek-v4-pro，这一对模型撑不起“强模型对小模型”的对照；另外 `max_iterations` 默认 10 是 A、L 的主要瓶颈 | 用户于 2026-12-12 选择换更弱的小模型，见 S4-7 |
+| S4-7 | CP1 换小模型 | 小模型换成本机 Ollama 的 qwen2.5-coder 3B，在 v2 开发集上重跑 B 组 | vr-verification-before-completion | 已跑完，CP1 待判定 | 用户于 2026-12-12 选定：本机装 Ollama 用 CPU 跑，模型 qwen2.5-coder:3b，只重跑 B 组，A、L 沿用 v2 结果。安装 Ollama 0.40.21（winget）并拉取模型；用 Modelfile 派生 `qwen2.5-coder-32k:3b`（num_ctx 32768）。配置：`configs/models.yaml` 新增条目（价格 0）；`experiments/groups.yaml` 小模型改为它，B 组写 `provider: ollama`（不写会按 DEFAULT_PROVIDER 发给 DeepSeek，试跑时因此被 DeepSeek 以 400 拒绝一次，未计费）；`.env` 设 `OLLAMA_BASE_URL=http://127.0.0.1:11434/v1`（默认地址缺 /v1，记 I-008；localhost 解析慢会超时）。结果 `experiments/results/v2-qwen3b/20261212-215124.json`：B 0/8（0%），费用 0，总耗时约 23 分钟，每次调用约 70 秒。8 次运行全部只调用 2 次模型：模型没有按原生格式调用工具，而是把 write 调用写成 ```json 文本，文件一个都没写出；随后自评“已写好”，运行记为 completed（与 I-007 同类的假成功）。判断：按 10 个百分点的门槛，A 75% 对 B 0%，差距足够；但 B 的失败全部来自不会调用工具，不反映代码能力，M2 若让这个模型执行，同样会卡在工具调用上 | 等用户决定：按此判 CP1 通过，或换一个能稳定调用工具的小模型（如 qwen2.5-coder:7b） |

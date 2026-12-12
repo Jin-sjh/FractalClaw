@@ -92,3 +92,14 @@
 - 影响：父节点和运行结果会把半成品当作完成；配合 `max_iterations` 默认 10、且在计划各步之间共用，较难的任务容易被截断。
 - 范围外的原因：早于本任务；I-006 修复后，原来以 400 失败的情况会改为走到这里。
 - 补充：是否把 `max_iterations` 视为失败会影响现有行为（`TestMainLoop::test_max_iterations` 只断言终止原因），需要用户决定。
+
+## I-008 Ollama 提供方的默认地址缺少 /v1，按默认配置无法调用
+
+- 状态：待处理
+- 严重程度：低
+- 发现于：2026-12-12，执行段 4（CP1 换本机小模型），提交 24fd1f7
+- 位置：src/fractalclaw/llm/provider_pool.py `PROVIDER_CONFIG["ollama"]["default_base_url"]`；`.env.example` 第 79 行
+- 现象：默认地址为 `http://localhost:11434`。所有提供方都走 OpenAI 兼容客户端，请求会发到 `/chat/completions`，而 Ollama 的 OpenAI 兼容接口在 `/v1/chat/completions`。另外 `models.yaml` 里条目的 `api_config.base_url` 不被 `ProviderPool` 使用，只看环境变量和默认值。
+- 预期：默认地址为 `http://localhost:11434/v1`，`.env.example` 同步。
+- 影响：不设 `OLLAMA_BASE_URL`、或按示例照抄时，本机模型调用失败。
+- 范围外的原因：早于本任务；本任务在 `.env` 中设 `OLLAMA_BASE_URL=http://localhost:11434/v1` 绕过，不改代码。
