@@ -80,3 +80,15 @@
 - 范围外的原因：早于本任务；本任务只跑实验，不改业务代码。
 - 补充：I-003 当时只核实了 `_run_workflow`，结论（不成立）对它仍然成立；同类问题实际出现在 `_execute_self`。
 - 修复：2026-12-11，`_execute_self` 每一步开始前检查迭代次数，已用完就不再开始新的步骤，终止原因按原逻辑记为 `max_iterations`。新增 `tests/test_agent_loop.py::TestStepLoop::test_iteration_limit_stops_remaining_steps`：三步计划、`max_iterations=2`，断言发给模型的每次请求里没有缺少工具结果的工具调用，且第 2 步不再开始；修复前失败、修复后通过。重规划时 `_iteration` 会清零，不影响下一轮计划。未在真实模型上重跑。
+
+## I-007 节点用完迭代次数时仍报告成功，未完成的产物被当作完成
+
+- 状态：待处理
+- 严重程度：中
+- 发现于：2026-12-12，执行段 4（任务集 v2 基线，L 组），提交 ff83859
+- 位置：src/fractalclaw/agent/base.py `_execute_self` 末尾（`success=not has_failed_tools and loop_error is None`；`_LOOP_STOP_ERRORS` 不含 `max_iterations`）
+- 现象：终止原因为 `max_iterations` 时，节点结果 `success=True`，运行状态为 completed。v2 基线中 L 组 semver 的根节点在第 10 次迭代时停下，semver.py 只写了 `is_valid`，没有 `compare`、`satisfies`，运行仍记为 completed；只是任务验收没过才被判失败。
+- 预期：用完迭代次数而工作未完成时，节点不应报告成功；至少把终止原因如实传给父节点和评估环节，由它们决定是否重规划。
+- 影响：父节点和运行结果会把半成品当作完成；配合 `max_iterations` 默认 10、且在计划各步之间共用，较难的任务容易被截断。
+- 范围外的原因：早于本任务；I-006 修复后，原来以 400 失败的情况会改为走到这里。
+- 补充：是否把 `max_iterations` 视为失败会影响现有行为（`TestMainLoop::test_max_iterations` 只断言终止原因），需要用户决定。
