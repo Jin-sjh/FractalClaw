@@ -5,9 +5,11 @@
 
 # 2026-12-12：v2 基线显示 deepseek-flash 不比强模型弱，用户决定把小模型换成本机 Ollama 的 qwen2.5-coder:3b；
 # 用 Modelfile 派生 qwen2.5-coder-32k:3b，上下文 32768（Ollama 默认窗口较小，会截断长提示）。
+# 3B 在 v2 上 0/8，失败全是不会按格式调用工具；用户于同日决定换成 7B（qwen2.5-coder-32k:7b）。
+# qwen2.5-coder 7B 同样不会按格式调用工具；2026-12-13 换成通用指令版 qwen2.5 7B（从魔搭下载 GGUF 导入为 qwen2.5-32k:7b）。
 models:
   strong: deepseek-v4-pro
-  small: qwen2.5-coder-32k:3b
+  small: qwen2.5-32k:7b
 
 # 实验默认开启硬上限；组里没有写的项取这里的值。
 # max_cost：默认每次 0.10 美元（小模型）。强模型的 A、L 组在组里另设每次 0.30 美元：
@@ -31,6 +33,9 @@ groups:
     # 小模型在本机 Ollama 上；不写时取 .env 的 DEFAULT_PROVIDER（deepseek），请求会发错地方
     provider: ollama
     allow_delegation: false
+    # 本机 CPU 每次调用一到两分钟，1200 秒的时间上限测的是机器速度而非模型能力（2026-12-13 单条试跑在 1270 秒被截断）
+    budget:
+      max_seconds: 3600
   L:
     description: 现有规划方式加强模型（现有规划方式的基线）
     model_role: strong
