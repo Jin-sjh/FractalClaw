@@ -248,3 +248,4 @@
 | S6-1 | 1 需求与分级 | 写 `proposal.md` | 完成：用户于 2026-12-14 确认 | L4；新增能力 memory-storage，修改 access-control、agent-type-catalog；11 条验收条件。待定：用户目录下的具体路径（设计阶段定） |
 | S6-2 | 2 方案 | 写 `design.md`，工程评审 | 完成，待用户确认 | 评审（全新上下文的子代理）7 条 must-fix（`check_path` 在没有审计回调时不会拦截、授权在子上下文和外部上下文里丢失、Windows 当前目录里的 `python.exe`、bash `cwd` 与 `env` 参数、迁移的遗留临时目录与并发与 Windows 改名、测试夹具覆盖不全）和 6 条 should-fix 都已写进方案；翻转顺序改为清除密钥、`governance`、记忆位置 |
 | S6-3 | 3 规格与任务 | 3 份规格变更（修改 access-control，修改 agent-type-catalog，新增 memory-storage）、`tasks.md` | 完成，待用户确认 | 15 个任务分 5 组，检查点 CK1、CK2、CK3 和三次翻转默认值前的 CK4 |
+| S6-4 | 4 实施 | 任务组 1–3 和 5.1 | 完成，停在 CK4a | 650 passed，ruff 1076，mypy 374；三项默认值仍是旧值；等用户确认后翻转 `scrub_subprocess_env`（任务 4.1） |
