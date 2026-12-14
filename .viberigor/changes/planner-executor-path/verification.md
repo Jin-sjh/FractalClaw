@@ -14,6 +14,7 @@
 | 1.4 CK1 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw` | 393 passed（起点 381 + 新增 12，原有测试无删除、跳过）；ruff 先是 1081（高于基线 1077，新增 5 条均为本任务的超长行、另有 1 条历史失败随 loader 改动消失），修正后 1076；mypy 374（与基线相同） | 发现：项目规则 `.viberigor/rules/scopes/agent.md` 写着“结构字段由代码构造，不让 LLM 生成”，v2 路径按已确认的方案改为“模型填写、代码校验”，`legacy` 不变；规则正文需在阶段 7 提请用户更新 |
 | 2.1 | `pytest tests/test_orchestration_protocol.py -q` | 先建空导出，25 个以断言失败；实现后 35 passed；ruff、mypy 对新文件无错误 | “计划由代码校验”六个场景的对应测试：未知类型 `test_unknown_type`；依赖成环 `test_dependency_cycle`；无依赖产物重叠 `test_independent_outputs_overlap`、`test_siblings_under_common_parent_overlap`；有依赖同路径 `test_dependent_subtasks_may_share_output`、`test_transitive_dependency_may_share_output`；验收不可执行 `test_command_not_in_allowlist`、`test_bad_regex`；只有存在性检查 `test_only_exists_checks`。另：接受 ```json 代码块包裹的回复；产物路径统一规范化后再比较 |
 | 2.2 | `pytest tests/test_orchestration_catalog.py -q` | 先建空导出，9 个失败；实现后 13 passed；ruff、mypy 对新文件无错误；另实际运行 research 的默认检查：合法 JSON 退出码 0，非法 JSON 退出码 1 | `default_checks` 采用模板形式（`when_suffix` + `{output}`），research 对 `.json` 产物加“能解析为 JSON”的检查（v2 任务集两道调研题的产物都是 JSON）；类型 id 必须与文件名一致；工具名按内置工具类的 `name` 校验 |
+| 2.3 | `pytest tests/test_orchestration_providers.py -q` | 先建空类，10 个失败；实现后 10 passed；ruff、mypy 对新文件无错误 | 解析结果带 `api_model`（登记表的 `name`，发给接口用）和 `provider_name`；按标识查不到时再按 `name` 查。ProviderPool 中 Ollama 的默认地址缺 `/v1`（I-008，范围外），本机已在 `.env` 设置 `OLLAMA_BASE_URL`，不影响 |
 
 ## 规格一致性
 

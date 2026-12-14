@@ -42,7 +42,7 @@
   - Verify: `pytest tests/test_orchestration_catalog.py -q` 通过
   - Depends on: 2.1
 
-- [ ] 2.3 提供方解析器
+- [x] 2.3 提供方解析器
   - Files: `src/fractalclaw/orchestration/providers.py`、`tests/test_orchestration_providers.py`
   - Steps: 先写测试：`strong/small` 未设置时 `strong` 取根节点模型、`small` 取 `strong`；覆盖表注册的模型直接返回对应实例；未覆盖的模型按 `models.yaml` 的 `provider` 字段从 `ProviderPool` 取（用 monkeypatch 的池验证传入的提供方名）；模型未登记报配置错误且不退回默认提供方 → 实现 `ProviderResolver` → 跑测试
   - Verify: `pytest tests/test_orchestration_providers.py -q` 通过
