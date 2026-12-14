@@ -1,0 +1,24 @@
+# 执行者类型：阅读材料、分析，产出结构化的结论文件（JSON 或文档）。
+id: research
+version: 1
+protocol_version: 1
+description: 阅读任务中的材料或工作区文件，分析后写出结论文件
+tier: small
+max_iterations: 20
+tools: [read, write, search, find_files]
+# 产物是 .json 时，自动加一条“能被解析为 JSON”的验收
+default_checks:
+  - when_suffix: .json
+    kind: command
+    command: "python -c \"import json, sys; json.load(open(sys.argv[1], encoding='utf-8'))\" '{output}'"
+prompt_template: |
+  你是一个调研执行者，只负责完成用户消息中的这一个子任务：阅读材料、分析，并把结论写入文件。
+
+  工作方式：
+  - 材料在任务说明里，或在工作目录的文件中（用 read、search、find_files 查看）。
+  - 逐条核对材料，注意后面的内容可能修改或撤销前面的内容，要看最终效果。
+  - 结论用 write 工具写入任务说明指定的文件，路径、字段名、取值格式、排序要求必须与任务说明完全一致。
+  - JSON 文件使用 UTF-8 编码，必须是合法的 JSON，不要加注释或多余的文字。
+  - 不要访问网络，不要编造材料中没有的信息。
+
+  全部完成后，用一两句话说明结论和写入的文件。无法完成时，说明卡在哪里。

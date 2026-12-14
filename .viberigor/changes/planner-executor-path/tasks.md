@@ -36,7 +36,7 @@
   - Verify: `pytest tests/test_orchestration_protocol.py -q` 通过，planning-protocol“计划由代码校验”的六个场景各有对应测试
   - Depends on: 1.2
 
-- [ ] 2.2 类型目录
+- [x] 2.2 类型目录
   - Files: `configs/agent_types/code_write.yaml`、`code_modify.yaml`、`research.yaml`、`generic.yaml`、`src/fractalclaw/orchestration/catalog.py`、`tests/test_orchestration_catalog.py`
   - Steps: 先写测试：加载得到四个类型及其工具、档位、迭代上限（默认 20）；缺必填字段、未知工具名、档位不合法各报配置错误 → 写四个类型文件（提示词模板按 `design.md` 决策 4，`research` 的默认验收按 v2 任务集的调研题确定）→ 实现加载与校验 → 跑测试
   - Verify: `pytest tests/test_orchestration_catalog.py -q` 通过
