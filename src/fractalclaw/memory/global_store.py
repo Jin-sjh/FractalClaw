@@ -6,14 +6,26 @@ from typing import Optional
 
 from .models import MemoryEntry, MemoryType, MemoryScope
 from .markdown_store import MarkdownStore
+from .location import LEGACY_CONTENT_PATH, default_content_path
+from .migration import migrate_global_memory
+
+
+def default_base_path() -> Path:
+    """没有配置 global_memory_path 时全局记忆的目录；默认在用户目录时从旧位置迁移。"""
+    content = default_content_path()
+    base = content / "memory"
+    if content == LEGACY_CONTENT_PATH:
+        return base
+    return migrate_global_memory(LEGACY_CONTENT_PATH / "memory", base)
 
 
 class GlobalMemoryStore(MarkdownStore):
     def __init__(self, content_path: Optional[Path] = None):
         if content_path is None:
-            current_file = Path(__file__).resolve()
-            content_path = current_file.parent.parent / "content"
-        base_path = content_path / "memory"
+            # 没有显式位置：默认位置在用户目录时先迁移（必须在 initialize() 建空目录之前）
+            base_path = default_base_path()
+        else:
+            base_path = content_path / "memory"
         super().__init__(base_path)
 
     def _create_directory_structure(self) -> None:

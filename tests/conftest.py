@@ -34,6 +34,13 @@ from typing import Any
 import pytest
 import yaml
 
+# 全局记忆的用户目录：在任何 fractalclaw 导入之前、整个会话范围内指向临时目录，
+# 子进程继承它，测试和实验都不会写到真实的用户目录
+import tempfile  # noqa: E402
+
+_TEST_HOME = tempfile.mkdtemp(prefix="fractalclaw-test-home-")
+os.environ["FRACTALCLAW_HOME"] = _TEST_HOME
+
 # fixtures/ 下是测试数据（如基线任务集的参考产物，其中含有它自己的测试文件），不作为本套件的测试收集
 collect_ignore_glob = ["fixtures/*"]
 
