@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -36,8 +37,6 @@ import yaml
 
 # 全局记忆的用户目录：在任何 fractalclaw 导入之前、整个会话范围内指向临时目录，
 # 子进程继承它，测试和实验都不会写到真实的用户目录
-import tempfile  # noqa: E402
-
 _TEST_HOME = tempfile.mkdtemp(prefix="fractalclaw-test-home-")
 os.environ["FRACTALCLAW_HOME"] = _TEST_HOME
 

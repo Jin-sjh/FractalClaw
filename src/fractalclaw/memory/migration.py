@@ -54,7 +54,9 @@ def migrate_global_memory(old_base: Path, new_base: Path) -> Path:
         actual = _files(temp)
         if expected != actual:
             missing = sorted(set(expected) - set(actual))[:3]
-            raise OSError(f"复制后核对不一致（旧 {len(expected)} 个文件，新 {len(actual)} 个，缺 {missing}）")
+            raise OSError(
+                f"复制后核对不一致（旧 {len(expected)} 个文件，新 {len(actual)} 个，缺 {missing}）"
+            )
         if new_base.exists():
             # 只剩空目录：Windows 上改名到已存在的目录会失败
             shutil.rmtree(new_base)
