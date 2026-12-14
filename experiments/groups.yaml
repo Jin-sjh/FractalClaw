@@ -56,3 +56,16 @@ groups:
     budget:
       max_cost: 0.30
       max_seconds: 3600
+  # 2026-12-14 C 组真实试跑（本机 7B 执行者）：小模型第一次 0/8、重试 0/5，通过的 4 个全靠升级；3 个超时是 CPU 太慢。
+  # C2：执行者换成托管的便宜模型 deepseek-flash（走 models.yaml 里的提供方，不用本机 Ollama），
+  # 小档位不重试（失败直接升级），时间上限回到默认 1200 秒（没有 CPU 延迟）。max_cost 是暂定值，真实运行前由用户确认。
+  C2:
+    description: v2 路径，强模型规划、托管便宜模型（deepseek-flash）执行，不重试
+    protocol: v2
+    model_role: strong
+    executor_model: deepseek-flash
+    allow_delegation: true
+    max_parallel: 1
+    retry_limit: 0
+    budget:
+      max_cost: 0.30

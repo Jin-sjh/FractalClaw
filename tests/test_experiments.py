@@ -242,7 +242,7 @@ class TestGroups:
 
     def test_shipped_groups_have_limits(self):
         groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
-        assert list(groups.groups) == ["A", "B", "L", "C"]
+        assert list(groups.groups) == ["A", "B", "L", "C", "C2"]
         assert [g.allow_delegation for g in groups.groups.values()][:3] == [False, False, True]
         for group in groups.groups.values():
             assert group.budget.get("max_tokens") and group.budget.get("max_seconds")
@@ -982,3 +982,36 @@ class TestCGroupIntegration:
         assert 0 < metrics["v2_small_token_share"] < 1
         assert data["groups"]["C"]["protocol"] == "v2"
         assert all(a.config.harness_config.protocol == "v2" for a in agents.values())
+
+
+class TestRetryLimitAndC2:
+    def test_retry_limit_is_read_and_applied(self, tmp_path):
+        from fractalclaw.agent.base import AgentConfig, AgentRole
+
+        body = V2_GROUPS.replace("max_parallel: 1", "max_parallel: 1\n    retry_limit: 0")
+        group = load_groups(_write(tmp_path, body, "g.yaml")).groups["C"]
+        assert group.retry_limit == 0 and group.to_dict()["retry_limit"] == 0
+        agent_config = apply_group(AgentConfig(name="root", role=AgentRole.ROOT), group)
+        assert agent_config.harness_config.retry_limit == 0
+
+    def test_retry_limit_defaults_to_the_harness_default(self, tmp_path):
+        from fractalclaw.agent.base import AgentConfig, AgentRole
+
+        group = load_groups(_write(tmp_path, V2_GROUPS, "g.yaml")).groups["C"]
+        assert group.retry_limit is None
+        agent_config = apply_group(AgentConfig(name="root", role=AgentRole.ROOT), group)
+        assert agent_config.harness_config.retry_limit == 1
+
+    @pytest.mark.parametrize("value", ["-1", "1.5", "true", "'x'"])
+    def test_invalid_retry_limit_errors(self, tmp_path, value):
+        body = V2_GROUPS.replace("max_parallel: 1", f"max_parallel: 1\n    retry_limit: {value}")
+        with pytest.raises(ValueError, match="retry_limit"):
+            load_groups(_write(tmp_path, body, "g.yaml"))
+
+    def test_shipped_c2_group_uses_a_hosted_cheap_executor_without_retry(self):
+        groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
+        c2 = groups.groups["C2"]
+        assert c2.protocol == "v2" and c2.model == groups.groups["C"].model
+        assert c2.executor_model == "deepseek-flash"
+        assert c2.retry_limit == 0
+        assert groups.groups["C"].retry_limit is None  # C 组保持第一次试跑的配置

@@ -44,6 +44,8 @@ class GroupConfig:
     executor_model: Optional[str] = None
     executor_model_role: Optional[str] = None
     max_parallel: Optional[int] = None
+    # v2：验收不过时同模型重试的次数；不写取 harness 的默认值
+    retry_limit: Optional[int] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -58,6 +60,7 @@ class GroupConfig:
             "executor_model": self.executor_model,
             "executor_model_role": self.executor_model_role,
             "max_parallel": self.max_parallel,
+            "retry_limit": self.retry_limit,
         }
 
 
@@ -126,6 +129,11 @@ def load_groups(path: str | Path) -> GroupSet:
             isinstance(max_parallel, bool) or not isinstance(max_parallel, int) or max_parallel < 1
         ):
             raise ValueError(f"对照组 {name} 的 max_parallel 必须是不小于 1 的整数")
+        retry_limit = raw.get("retry_limit")
+        if retry_limit is not None and (
+            isinstance(retry_limit, bool) or not isinstance(retry_limit, int) or retry_limit < 0
+        ):
+            raise ValueError(f"对照组 {name} 的 retry_limit 必须是不小于 0 的整数")
         budget = {**default_budget, **_clean_budget(raw.get("budget"), f"对照组 {name}")}
         groups[str(name)] = GroupConfig(
             name=str(name),
@@ -139,6 +147,7 @@ def load_groups(path: str | Path) -> GroupSet:
             executor_model=executor_model,
             executor_model_role=executor_role,
             max_parallel=max_parallel,
+            retry_limit=retry_limit,
         )
     return GroupSet(groups=groups, default_budget=default_budget, models=models, source=str(path))
 
@@ -156,6 +165,8 @@ def apply_group(config: AgentConfig, group: GroupConfig) -> AgentConfig:
         harness.models = {"strong": group.model, "small": group.executor_model}
         if group.max_parallel is not None:
             harness.max_parallel = group.max_parallel
+        if group.retry_limit is not None:
+            harness.retry_limit = group.retry_limit
         config.harness_config = harness
     if group.model:
         llm_config = copy.deepcopy(config.llm_config) if config.llm_config else LLMConfig()

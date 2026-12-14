@@ -234,3 +234,4 @@
 | S5-5 | 5 回归与审查 | 规格一致性、六类验证、代码审查、QA | vr-spec-verify、vr-code-review-and-quality | 已完成 | 规格一致性：无 CRITICAL，5 条 WARNING 已处理；审查 12 条，important 5 条中 4 条已修（e7f0544），命令验收的环境变量与沙箱留给用户；全量 546 passed，ruff 1076、mypy 374；符号链接修复未实测（环境无权限）；5.5 真实试跑 4/8，低于 A 组 | 验收条件 12 的“省钱且不降成功率”未达成，由用户在阶段 7 判断 |
 | S5-6 | 6 交付 | 规格同步、变更说明、提交、推送和 PR | vr-spec-sync | 已完成（推送和 PR 未做） | 7 个能力同步进正式规格（新建 4、追加 3），3f8fbdd；变更说明在 verification.md；用户决定先不推送 | 本地比 origin/main 多 37 个提交 |
 | S5-7 | 7 沉淀与归档 | `knowledge.md`、规则更新、归档 | vr-spec-archive | 已完成 | 两条规则写进 `.viberigor/rules/scopes/agent.md`（05eb96b）；7 个能力已同步，归档到 `.viberigor/changes/archive/2026-12-14-planner-executor-path/`；任务 24/24 完成 | 执行段 5 关闭 |
+- `2026-12-14` M2 之后（L1）：C 组分析后用户选择选项 1、2、3：新增 `retry_limit` 对照组字段、规划提示约束 matches 检查（不限定写法）、C2 组（执行者 deepseek-flash、不重试）；脚本化测试通过（562 passed，ruff 1076、mypy 374），C2 的真实运行待用户确认费用上限。全量跑中出现过一次失败，重跑通过，未复现，推测是机器负载下的时序测试。

@@ -220,3 +220,12 @@ def test_prompt_example_is_a_valid_plan():
     catalog = load_catalog(REPO_CONFIGS / "agent_types")
     result = parse_and_validate(json.dumps(PLAN_EXAMPLE), catalog.ids(), ["python", "pytest"])
     assert result.ok, result.errors
+
+
+class TestPlannerGuidanceOnChecks:
+    def test_prompt_steers_checks_toward_behavior_not_spelling(self):
+        from fractalclaw.orchestration.orchestrator import PLANNER_PROMPT
+
+        # 真实试跑中规划者写的 `class X\(` 把合法的 `class X:` 误判为未通过
+        assert "不要用正则限定写法" in PLANNER_PROMPT
+        assert "不要写括号" in PLANNER_PROMPT
