@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, Optional
 from dataclasses import dataclass, field
 
+from fractalclaw.common.governance import GovernanceConfig, SecurityConfig
+
 from .harness_config import HarnessConfig
 
 
@@ -56,6 +58,12 @@ class GlobalSettings:
     })
     harness: dict[str, Any] = field(default_factory=lambda: {
         "protocol": "legacy",
+    })
+    governance: dict[str, Any] = field(default_factory=lambda: {
+        "mode": "audit",
+    })
+    security: dict[str, Any] = field(default_factory=lambda: {
+        "scrub_subprocess_env": False,
     })
 
 
@@ -161,6 +169,8 @@ class ConfigLoader:
             'budget': default_settings.budget,
             'trace': default_settings.trace,
             'harness': default_settings.harness,
+            'governance': default_settings.governance,
+            'security': default_settings.security,
         }
         
         settings_path = self.config_dir / "settings.yaml"
@@ -174,6 +184,8 @@ class ConfigLoader:
 
         # 不合法的 harness 配置在加载时报错，不等到运行时，也不缓存
         HarnessConfig.from_dict(merged.get('harness'))
+        GovernanceConfig.from_dict(merged.get('governance'))
+        SecurityConfig.from_dict(merged.get('security'))
 
         self.settings = GlobalSettings(
             llm=merged.get('llm', {}),
@@ -184,6 +196,8 @@ class ConfigLoader:
             budget=merged.get('budget', {}),
             trace=merged.get('trace', {}),
             harness=merged.get('harness', {}),
+            governance=merged.get('governance', {}),
+            security=merged.get('security', {}),
         )
         
         return self.settings

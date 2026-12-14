@@ -14,6 +14,7 @@ from fractalclaw.memory import MemoryConfig
 from fractalclaw.plan import PlanConfig
 from fractalclaw.tools import ToolConfig
 from fractalclaw.agent.harness_config import HarnessConfig
+from fractalclaw.common.governance import GovernanceConfig, SecurityConfig
 from fractalclaw.tools.base import BaseTool
 from fractalclaw.tools.builtin import get_builtin_tools
 from fractalclaw.monitor.events import FALLBACK_UNKNOWN_TOOL_SKIPPED, emit_fallback
@@ -238,6 +239,7 @@ class AgentFactory:
             agent.llm.set_provider(self._llm_provider)
 
         self._register_tools(agent, tool_defs)
+        agent.tools.scrub_env = self._build_security_config().scrub_subprocess_env
 
         if cache_key:
             self._agents[cache_key] = agent
@@ -291,6 +293,14 @@ class AgentFactory:
             max_branch_delegations=planning_settings.get("max_branch_delegations", 6),
             fail_fast_on_parallel_error=planning_settings.get("fail_fast_on_parallel_error", False),
         )
+
+    def _build_governance_config(self) -> GovernanceConfig:
+        """Build the governance config (audit/enforce) from global settings."""
+        return GovernanceConfig.from_dict(self._get_settings().governance)
+
+    def _build_security_config(self) -> SecurityConfig:
+        """Build the security config from global settings."""
+        return SecurityConfig.from_dict(self._get_settings().security)
 
     def _build_harness_config(self) -> HarnessConfig:
         """Build the harness config (execution path switch) from global settings."""

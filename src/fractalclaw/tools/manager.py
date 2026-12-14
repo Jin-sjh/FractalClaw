@@ -12,6 +12,7 @@ from typing import Any, Callable, Optional
 
 from pydantic import ValidationError as PydanticValidationError
 
+from fractalclaw.common.governance import Authorization
 from fractalclaw.common.run_context import RunContext
 from fractalclaw.tools.base import (
     BaseTool,
@@ -102,6 +103,12 @@ class ToolManager:
         self._audit_seen: set[str] = set()
         self._run_context: Optional[RunContext] = None
         self._node_id: str = ""
+        self.authorization: Optional[Authorization] = None
+        self.scrub_env: bool = False
+
+    def set_authorization(self, authorization: Optional[Authorization]) -> None:
+        """设置授权（v2 执行者）。没有授权时工具只审计。"""
+        self.authorization = authorization
 
     def set_run_context(self, run_context: Optional[RunContext], node_id: str) -> None:
         """设置运行上下文：每次工具调用前检查取消和预算，取消信号传给正在执行的工具。"""
@@ -199,6 +206,7 @@ class ToolManager:
             builder = builder.workspace_path(self._workspace_path)
         if self._run_context is not None:
             builder = builder.abort_handler(self._run_context.cancel_token.is_cancelled)
+        builder = builder.authorization(self.authorization).scrub_env(self.scrub_env)
         context = builder.build()
         context.set_audit_callback(self._emit_audit if self._audit_callback else None)
         return context
@@ -242,6 +250,10 @@ class ToolManager:
 
         if context is None:
             context = self._create_context(call_id, session_id)
+        elif self.authorization is not None and self.authorization.enforcing:
+            # 调用方自带的上下文不能绕过授权
+            context.authorization = self.authorization
+            context.scrub_env = context.scrub_env or self.scrub_env
 
         if self.config.enable_approval and self.config.approval_callback:
             if not self.config.approval_callback(call):

@@ -6,6 +6,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
 if TYPE_CHECKING:
+    from fractalclaw.common.governance import Authorization
     from fractalclaw.tools.permission import PermissionManager, PermissionRequest, PermissionResult
 
 
@@ -52,6 +53,10 @@ class ToolContext:
         Callable[["PermissionRequest"], "PermissionResult"]
     ] = field(default=None, repr=False)
     _audit_callback: Optional[Callable[[dict[str, Any]], None]] = field(default=None, repr=False)
+    # v2 执行者的授权；没有授权的节点（legacy、根规划者）只审计
+    authorization: Optional["Authorization"] = field(default=None, repr=False)
+    # 启动子进程前清除继承环境中的密钥（security.scrub_subprocess_env）
+    scrub_env: bool = False
 
     def set_audit_callback(self, callback: Optional[Callable[[dict[str, Any]], None]]) -> None:
         """设置审计回调。越界访问等审计信息经它上报，不影响操作本身。"""
@@ -71,12 +76,41 @@ class ToolContext:
     ) -> None:
         """判定工具实际访问的路径是否在工作区之内；越界时上报审计信息，不拦截。
 
-        没有工作区或没有审计回调时不做判定。
+        没有工作区或没有审计回调时不做判定。带授权且模式为 enforce 时越界会被拒绝：
+        先上报决定为 denied 的审计信息，再抛出 PermissionDeniedError。强制分支不依赖审计回调，
+        没有回调也照样拒绝（失败时关闭）。
         """
-        if not self.workspace_path or self._audit_callback is None:
-            return
         from fractalclaw.common.paths import judge_path
 
+        auth = self.authorization
+        if auth is not None and auth.enforcing:
+            roots = auth.writable if access == "write" else auth.readable
+            judgements = [judge_path(path, root) for root in roots]
+            if any(j.inside for j in judgements):
+                return
+            resolved = judgements[0].resolved if judgements else path
+            self.audit(
+                {
+                    "kind": "path_outside_workspace",
+                    "tool": tool,
+                    "access": access,
+                    "path": original if original is not None else path,
+                    "resolved": str(resolved),
+                    "workspace": str(roots[0]) if roots else "",
+                    "decision": "denied",
+                    "mode": "enforce",
+                }
+            )
+            from fractalclaw.tools.permission import PermissionDeniedError
+
+            raise PermissionDeniedError(
+                access,
+                [original if original is not None else path],
+                f"路径在工作区之外，已拒绝：{original if original is not None else path}",
+            )
+
+        if not self.workspace_path or self._audit_callback is None:
+            return
         judgement = judge_path(path, self.workspace_path)
         if judgement.inside:
             return
@@ -88,6 +122,8 @@ class ToolContext:
                 "path": original if original is not None else path,
                 "resolved": str(judgement.resolved),
                 "workspace": str(judgement.workspace),
+                "decision": "allowed",
+                "mode": "audit",
             }
         )
 
@@ -176,6 +212,8 @@ class ToolContext:
             _on_abort=self._on_abort,
             _permission_callback=self._permission_callback,
             _audit_callback=self._audit_callback,
+            authorization=self.authorization,
+            scrub_env=self.scrub_env,
         )
 
     def resolve_path(self, file_path: str) -> str:
@@ -217,6 +255,18 @@ class ToolContextBuilder:
     _permission_manager: Optional["PermissionManager"] = None
     _on_abort: Optional[Callable[[], bool]] = None
     _permission_callback: Optional[Callable[["PermissionRequest"], "PermissionResult"]] = None
+    _authorization: Optional["Authorization"] = None
+    _scrub_env: bool = False
+
+    def authorization(self, authorization: Optional["Authorization"]) -> "ToolContextBuilder":
+        """Set the authorization."""
+        self._authorization = authorization
+        return self
+
+    def scrub_env(self, scrub: bool) -> "ToolContextBuilder":
+        """Set whether inherited secrets are scrubbed from subprocess env."""
+        self._scrub_env = scrub
+        return self
 
     def session_id(self, session_id: str) -> "ToolContextBuilder":
         """Set the session ID."""
@@ -283,4 +333,6 @@ class ToolContextBuilder:
             _permission_manager=self._permission_manager,
             _on_abort=self._on_abort,
             _permission_callback=self._permission_callback,
+            authorization=self._authorization,
+            scrub_env=self._scrub_env,
         )

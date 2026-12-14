@@ -53,3 +53,12 @@ harness:
   command_allowlist:     # v2：验收命令允许的可执行文件
     - python
     - pytest
+
+# 治理。mode 只对 v2 路径的执行者生效：audit 只记录越界访问，enforce 拒绝越界的文件访问并按类型限制命令执行。
+# legacy 路径的节点任何取值下都只审计。受限的命令执行不是沙箱。
+governance:
+  mode: audit
+
+# 安全。scrub_subprocess_env 为 true 时，bash 启动子进程前去掉继承环境中名称像密钥的变量。
+security:
+  scrub_subprocess_env: false
