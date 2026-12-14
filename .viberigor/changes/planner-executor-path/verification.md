@@ -109,14 +109,17 @@ SUGGESTION：5.1 的验证选择串、“对比命令”措辞已改（tasks.md�
 
 ## 交付
 
-变更说明：<项目没有 CHANGELOG 时写在这里；有的话写“见 CHANGELOG”。>
+变更说明：
+- **新增执行路径 `v2`**（`harness.protocol: v2`，默认仍是 `legacy`，不改配置时行为不变）：强模型输出 JSON 计划，由代码校验；小模型执行者按类型目录（`configs/agent_types/`，代码编写、代码修改、调研、通用）在隔离的工作区里做事；框架确定性验收，不过时依次重试、升级到强模型、通用执行者接手；只把通过验收且声明过的产物合并回根工作区。
+- **新增配置**：`configs/settings.yaml` 的 `harness` 段（`protocol`、`max_parallel`、`retry_limit`、`models.strong/small`、`command_allowlist`）；`configs/agent_types/`。
+- **新增事件**：`plan_validated`、`task_verified`、`repair_escalated`、`generic_executor_used`、`protocol_violation`；`llm_call` 事件带 `harness_role`、`harness_tier`。
+- **I-007 修复**：`v2` 路径上执行者用完迭代次数不再报告成功。
+- **实验层**：对照组可指定 `protocol`、`executor_model_role`、`max_parallel`；新增 C 组和六项 v2 指标；旧结果文件照常汇总。
+- **注意**：真实模型试跑中 C 组成功率 50%，低于强模型单跑（75%）；`v2` 目前是实验性路径，不建议作为默认。验收命令不是沙箱。
 
 | 步骤 | 状态 | 链接或说明 |
 |---|---|---|
-| 正式规格已同步 | | |
-| PR | | |
-| 合并 | | |
-| 发布 | | |
-| 发布后验证 | | |
-
-本任务记下的范围外问题：<问题清单里的编号和当前状态；没有时写“无”。>
+| 规格同步 | 完成 | 7 个能力的新增需求已合并进 `.viberigor/specs/`（新建 agent-type-catalog、artifact-aggregation、planning-protocol、task-verification，追加 agent-loop、execution-trace、experiment-harness），格式自检通过 |
+| 提交 | 完成 | 本地提交，见下 |
+| 推送和 PR | 待用户同意 | 本地比 origin/main 多 36 个提交（含更早未推送的 M1/M2 提交） |
+| CI 与审批、合并、发布 | 未做 | 取决于推送和 PR |
