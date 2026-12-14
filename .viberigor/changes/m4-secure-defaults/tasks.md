@@ -84,7 +84,7 @@
 
 ## 4. 翻转默认值（每项实施前向用户确认，确认记入执行记录）
 
-- [ ] 4.1 翻转 `security.scrub_subprocess_env` 为 `true`（检查点 CK4a，先向用户确认）
+- [x] 4.1 翻转 `security.scrub_subprocess_env` 为 `true`（检查点 CK4a，先向用户确认）
   - Files: `configs/settings.yaml`、`src/fractalclaw/common/governance.py`、相关测试
   - Steps: 用户确认后：改默认值 → 更新依赖旧默认的测试 → 全量测试
   - Verify: `pytest tests/ -q` 通过；`python -c "from fractalclaw.common.governance import SecurityConfig; print(SecurityConfig().scrub_subprocess_env)"` 输出 `True`

@@ -32,3 +32,7 @@
 
 - 符号链接逃逸的用例在本机因没有创建符号链接的权限而跳过；连接点用例已运行。
 - 真实模型的 v2 试跑（任务 5.2）尚未进行。
+
+## 4.1 翻转 `security.scrub_subprocess_env` 为 `true`
+
+用户于 2026-12-14 确认（CK4a）。全量 650 passed, 3 skipped；`SecurityConfig().scrub_subprocess_env` 输出 `True`；ruff 1076。回退：设 `security.scrub_subprocess_env: false`。

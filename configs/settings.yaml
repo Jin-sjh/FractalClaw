@@ -61,4 +61,4 @@ governance:
 
 # 安全。scrub_subprocess_env 为 true 时，bash 启动子进程前去掉继承环境中名称像密钥的变量。
 security:
-  scrub_subprocess_env: false
+  scrub_subprocess_env: true

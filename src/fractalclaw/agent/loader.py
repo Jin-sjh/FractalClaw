@@ -63,7 +63,7 @@ class GlobalSettings:
         "mode": "audit",
     })
     security: dict[str, Any] = field(default_factory=lambda: {
-        "scrub_subprocess_env": False,
+        "scrub_subprocess_env": True,
     })
 
 

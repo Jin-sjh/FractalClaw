@@ -9,11 +9,11 @@ from fractalclaw.common.governance import (
 )
 
 
-def test_defaults_are_old_behaviour():
+def test_defaults():
     assert GovernanceConfig().mode == "audit"
-    assert SecurityConfig().scrub_subprocess_env is False
+    assert SecurityConfig().scrub_subprocess_env is True
     assert GlobalSettings().governance == {"mode": "audit"}
-    assert GlobalSettings().security == {"scrub_subprocess_env": False}
+    assert GlobalSettings().security == {"scrub_subprocess_env": True}
 
 
 def test_valid_values():
