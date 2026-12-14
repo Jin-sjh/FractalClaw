@@ -169,6 +169,55 @@ class TestChildNotRouted:
         assert "v2" != result.metadata.get("execution_mode")
 
 
+class TestBothPathsOnSameTask:
+    """同一个任务分别以 legacy 和 v2 用脚本化模型端到端运行。"""
+
+    TASK = "create a.py that contains the text ok-a"
+
+    async def _run_legacy(self, tmp_path, collector):
+        from fractalclaw.tools.builtin import WriteTool
+        from tests.fakes import tool_call
+
+        provider = RoutedProvider(default=[
+            text('{"needs_delegation": false, "reasoning": "simple"}'),
+            text('{"complexity": "simple", "steps": ["write a.py"]}'),
+            tool_call("write", {"file_path": "a.py", "content": "# ok-a"}),
+            text("wrote a.py"),
+            *[text("ok")] * 3,  # legacy 在执行后还会请求评估
+        ])
+        agent = make_root(
+            provider, tmp_path / "legacy", harness=HarnessConfig(), tools=[WriteTool()]
+        )
+        result = await agent.run(context(task=self.TASK))
+        return agent, result
+
+    async def _run_v2(self, tmp_path, small_resolver):
+        strong = RoutedProvider(default=[plan_text(subtask("a", ["a.py"], goal="GOAL-A"))])
+        small = RoutedProvider({"GOAL-A": writes("a.py", "# ok-a")})
+        small_resolver["small"] = small
+        agent = make_root(strong, tmp_path / "v2")
+        result = await agent.run(context(task=self.TASK))
+        return agent, result
+
+    async def test_legacy_and_v2_both_complete(self, tmp_path, collector, small_resolver):
+        legacy_agent, legacy = await self._run_legacy(tmp_path, collector)
+        v2_agent, v2 = await self._run_v2(tmp_path, small_resolver)
+
+        assert legacy.success, legacy.error
+        assert v2.success, v2.error
+        assert (tmp_path / "legacy" / "a.py").read_text(encoding="utf-8") == "# ok-a"
+        assert (tmp_path / "v2" / "a.py").read_text(encoding="utf-8") == "# ok-a"
+        assert v2.metadata["execution_mode"] == "v2"
+        assert legacy.metadata.get("execution_mode") != "v2"
+
+        collector.stop()
+        events = collector.read_events("t1")
+        legacy_types = {e.event_type for e in events if e.agent_id == legacy_agent.id}
+        v2_types = {e.event_type for e in events if e.event_type in V2_TYPES}
+        assert not V2_TYPES & legacy_types
+        assert EventType.PLAN_VALIDATED in v2_types and EventType.TASK_VERIFIED in v2_types
+
+
 def test_importing_agent_base_does_not_import_orchestration():
     code = (
         "import sys, fractalclaw.agent.base; "

@@ -70,7 +70,9 @@ class RoutedProvider(ScriptedProvider):
         return response
 
 
-def make_root(provider, workspace: Path, *, harness: Optional[HarnessConfig] = None):
+def make_root(
+    provider, workspace: Path, *, harness: Optional[HarnessConfig] = None, tools=()
+):
     config = AgentConfig(
         name="Root",
         role=AgentRole.ROOT,
@@ -83,11 +85,14 @@ def make_root(provider, workspace: Path, *, harness: Optional[HarnessConfig] = N
         enable_reflection=False,
     )
     engine = LLMEngine(config.llm_config, provider=provider)
+    tool_manager = ToolManager()
+    for tool in tools:
+        tool_manager.register_tool(tool)
     agent = BaseAgent(
         config,
         llm_engine=engine,
         memory_manager=MemoryManager(config.memory_config),
-        tool_manager=ToolManager(),
+        tool_manager=tool_manager,
     )
     workspace.mkdir(parents=True, exist_ok=True)
     agent.set_workspace(workspace, None)

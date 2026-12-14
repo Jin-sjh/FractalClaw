@@ -134,7 +134,7 @@
   - Verify: `pytest tests/test_experiments.py -k c_group -q` 通过
   - Depends on: 4.2
 
-- [ ] 5.2 两条路径各跑一次同一任务
+- [x] 5.2 两条路径各跑一次同一任务
   - Files: `tests/test_orchestration_e2e.py`
   - Steps: 写测试：同一个任务分别以 `legacy` 和 `v2` 用脚本化模型运行，两次都端到端完成，`legacy` 一次不出现任何 `v2` 事件
   - Verify: `pytest tests/test_orchestration_e2e.py -q` 通过
