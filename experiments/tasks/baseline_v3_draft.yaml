@@ -1,0 +1,65 @@
+# 任务集 v3（草稿）：状态为草案，待用户确认，未参与任何真实运行。
+# 起草于 2026-12-14。两道题都把边界写进规格，验收条件专门测这些边界。
+# 验证（本地，不调用模型）：参考实现全部通过；每题至少一种常见错误写法失败。
+# 写法约束同 baseline_v2.yaml：python -c 代码只用单引号，不用双引号和连续反斜杠。
+
+name: baseline-v3-draft
+tasks:
+  - id: version-range
+    split: dev
+    category: project
+    task: |
+      创建 version_range.py，提供函数 satisfies(version, rng)，判断版本号是否满足范围表达式。
+      - 版本号形如 1.2.3；缺少的段按 0 补齐（"1.2" 等同 "1.2.0"）。比较按数值，不按字符串（1.10.0 大于 1.9.0）。
+      - 范围是由空格分隔的若干条件，全部满足才算满足：
+        - ^X：与 X 兼容。X 主版本大于 0 时为 >=X 且 <(主版本+1).0.0；主版本为 0 且次版本大于 0 时为 >=X 且 <0.(次版本+1).0；
+          X 为 0.0.Z 时只匹配 0.0.Z 本身。
+        - ~X：>=X 且 <主版本.(次版本+1).0，但若 X 只写了主版本（如 ~1），则为 >=1.0.0 且 <2.0.0。
+        - >=、<=、>、< 按数值比较。
+        - 不带运算符的条件表示等于（按补齐后的数值比较）。
+      只用标准库，只需创建文件，不要启动任何服务。
+    checks:
+      - file: version_range.py
+        pattern: "def satisfies"
+      - command: |-
+          python -c "
+          from version_range import satisfies as s
+          cases = [
+           ('0.2.5', '^0.2.3', True), ('0.3.0', '^0.2.3', False), ('0.2.2', '^0.2.3', False),
+           ('0.0.3', '^0.0.3', True), ('0.0.4', '^0.0.3', False),
+           ('1.9.9', '^1.2.3', True), ('2.0.0', '^1.2.3', False),
+           ('1.2.9', '~1.2', True), ('1.3.0', '~1.2', False), ('1.2.0', '~1.2.3', False), ('1.2.3', '~1.2.3', True), ('1.2.2', '~1.2.3', False),
+           ('1.10.0', '>=1.9.0', True), ('1.9.0', '>=1.9.0 <1.10.0', True), ('1.10.0', '>=1.9.0 <1.10.0', False),
+           ('1.2', '1.2.0', True), ('1.2.3', '>1.2.3', False), ('1.2.4', '>1.2.3', True),
+          ]
+          for v, r, want in cases:
+              assert s(v, r) == want, (v, r, s(v, r), want)
+          "
+  - id: interval-merge
+    split: dev
+    category: project
+    task: |
+      创建 merge_intervals.py，提供函数 merge(intervals)，合并整数闭区间列表。
+      - 输入是 (a, b) 的列表，区间为闭区间 [a, b]，输入可以乱序。
+      - 重叠的区间要合并；相邻的也要合并：[1,3] 与 [4,5] 合并为 [1,5]，因为 4 紧跟在 3 之后。
+      - 输出按 a 升序的不重叠、不相邻的区间列表，元素为 (a, b) 元组。空输入返回空列表。
+      - 任一区间 a > b 时抛出 ValueError。
+      只用标准库，只需创建文件，不要启动任何服务。
+    checks:
+      - file: merge_intervals.py
+        pattern: "def merge"
+      - command: |-
+          python -c "
+          from merge_intervals import merge as m
+          assert m([(1, 3), (4, 5)]) == [(1, 5)], 'adjacent must merge'
+          assert m([(5, 6), (1, 2), (2, 4)]) == [(1, 6)]
+          assert m([(1, 2), (5, 6)]) == [(1, 2), (5, 6)]
+          assert m([]) == []
+          def raises(t):
+              try:
+                  m(t)
+              except ValueError:
+                  return True
+              return False
+          assert raises([(3, 1)]), 'invalid interval must raise ValueError'
+          "
