@@ -89,8 +89,12 @@ class ToolContext:
                 # 判定的路径必须就是工具实际打开的路径：相对路径以授权的工作区为基准
                 path = os.path.join(auth.workspace, path)
             roots = auth.writable if access == "write" else auth.readable
-            judgements = [judge_path(path, root) for root in roots]
-            if any(j.inside for j in judgements):
+            try:
+                judgements = [judge_path(path, root) for root in roots]
+            except (OSError, ValueError):
+                # 路径无法解析（例如含 NUL 字节）：按越界处理，拒绝并审计
+                judgements = []
+            if judgements and any(j.inside for j in judgements):
                 return
             resolved = judgements[0].resolved if judgements else path
             self.audit(

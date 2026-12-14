@@ -196,3 +196,15 @@ class TestReviewFixes:
             "search", {"pattern": "outside", "path": "."}
         )
         assert "link.txt" not in found.result.output
+
+
+class TestUnparsablePath:
+    async def test_nul_byte_path_denied_with_audit(self, layout):
+        workspace, _ = layout
+        audits = []
+        call = await _manager(workspace, audits).execute(
+            "read", {"file_path": "bad\x00name.txt"}
+        )
+        assert call.status == ToolStatus.FAILED
+        denied = [a for a in audits if a["kind"] == "path_outside_workspace"]
+        assert len(denied) == 1 and denied[0]["decision"] == "denied"

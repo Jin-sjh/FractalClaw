@@ -10,6 +10,8 @@
 models:
   strong: deepseek-v4-pro
   small: qwen2.5-32k:7b
+  # CP3 的“小模型”：托管便宜模型，用户于 2026-12-14 定（B2 组、C2 组的执行者）
+  flash: deepseek-flash
 
 # 实验默认开启硬上限；组里没有写的项取这里的值。
 # max_cost：默认每次 0.10 美元（小模型）。强模型的 A、L 组在组里另设每次 0.30 美元：
@@ -24,6 +26,13 @@ groups:
   A:
     description: 强模型单独完成（质量上限与成本基准）
     model_role: strong
+    allow_delegation: false
+    budget:
+      max_cost: 0.30
+  # B2：CP3 口径的小模型单独完成（托管 deepseek-flash，不用本机 7B），与 A 组同一提供方的成本对比
+  B2:
+    description: 小模型单独完成（deepseek-flash，CP3 口径）
+    model_role: flash
     allow_delegation: false
     budget:
       max_cost: 0.30
