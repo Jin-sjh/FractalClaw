@@ -32,17 +32,19 @@ def collector(tmp_path):
     set_event_collector(None)
 
 
-def root_config():
+def root_config(max_tokens=4096):
     return AgentConfig(
         name="Root",
-        llm_config=LLMConfig(model="strong-x", stream=False, max_retries=0),
+        llm_config=LLMConfig(model="strong-x", stream=False, max_retries=0, max_tokens=max_tokens),
         memory_config=MemoryConfig(
             enable_persistence=False, enable_session_save=False, enable_daily_log=False
         ),
     )
 
 
-def make_executor(script, tmp_path, type_id="research", tier="small", factory=None):
+def make_executor(
+    script, tmp_path, type_id="research", tier="small", factory=None, max_tokens=4096
+):
     provider = ScriptedProvider(script)
     model = ResolvedModel(
         model_id="small-y", api_model="small-y", provider=provider, provider_name="x"
@@ -52,7 +54,7 @@ def make_executor(script, tmp_path, type_id="research", tier="small", factory=No
     workspace = tmp_path / "ws"
     workspace.mkdir(exist_ok=True)
     executor = factory.create_executor(
-        agent_type, model, workspace, root_config=root_config(), tier=tier
+        agent_type, model, workspace, root_config=root_config(max_tokens), tier=tier
     )
     return executor, provider
 
@@ -85,6 +87,15 @@ class TestCreateExecutor:
         assert cfg.llm_config.response_format is None
         assert executor.workspace_path == tmp_path / "ws"
         assert provider.call_count == 0
+
+    def test_executor_gets_room_for_long_files_and_thinking(self, tmp_path):
+        # C2 试跑：执行者继承根节点的 4096，写大文件的调用被截断，文件始终没生成（semver）
+        executor, _ = make_executor([], tmp_path, type_id="code_write")
+        assert executor.config.llm_config.max_tokens >= 16384
+
+    def test_executor_keeps_a_larger_root_limit(self, tmp_path):
+        executor, _ = make_executor([], tmp_path, max_tokens=32768)
+        assert executor.config.llm_config.max_tokens == 32768
 
     def test_no_config_generation(self, tmp_path, monkeypatch):
         factory = AgentFactory(config_dir=REPO_CONFIGS)

@@ -36,6 +36,9 @@ class RuntimeChildArtifacts:
     model_selection: Optional[SelectionResult] = None
 
 
+# 执行者一次要写完整个文件，思考模式的模型还要把思考 token 计入输出上限；4096 时写文件的调用被截断（C2 试跑的 semver）
+EXECUTOR_MIN_MAX_TOKENS = 16384
+
 class AgentFactory:
     """Unified runtime entry for static, root, and dynamic child agents."""
 
@@ -168,7 +171,12 @@ class AgentFactory:
             name=f"executor-{agent_type.id}",
             description=agent_type.description,
             role=AgentRole.WORKER,
-            llm_config=replace(base_llm, model=model.api_model, response_format=None),
+            llm_config=replace(
+                base_llm,
+                model=model.api_model,
+                response_format=None,
+                max_tokens=max(base_llm.max_tokens, EXECUTOR_MIN_MAX_TOKENS),
+            ),
             memory_config=root_config.memory_config or self._build_memory_config(),
             tool_config=root_config.tool_config or self._build_tool_config(),
             plan_config=plan_config,
