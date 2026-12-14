@@ -9,12 +9,13 @@ from __future__ import annotations
 import json
 import posixpath
 import re
-import shlex
 from dataclasses import dataclass, field
 from typing import Annotated, Iterable, Literal, Optional, Union
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pydantic_core import ErrorDetails
+
+from fractalclaw.common.commands import executable_name, split_command  # noqa: F401
 
 PROTOCOL_VERSION = 1
 DEFAULT_COMMAND_TIMEOUT = 60.0
@@ -114,22 +115,6 @@ def normalize_path(path: str) -> Optional[str]:
     if first in FRAMEWORK_DIRS or normalized == CONTRACT_FILE:
         return None
     return normalized
-
-
-def split_command(command: str) -> list[str]:
-    """按 POSIX 规则把验收命令拆成参数列表，不经过 shell。"""
-    argv = shlex.split(command or "", posix=True)
-    if not argv:
-        raise ValueError("命令为空")
-    return argv
-
-
-def executable_name(argv0: str) -> str:
-    name = posixpath.basename(argv0.replace("\\", "/")).lower()
-    for suffix in (".exe", ".cmd", ".bat"):
-        if name.endswith(suffix):
-            name = name[: -len(suffix)]
-    return name
 
 
 def parse_and_validate(
