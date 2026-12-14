@@ -15,6 +15,7 @@
 | 2.1 | `pytest tests/test_orchestration_protocol.py -q` | 先建空导出，25 个以断言失败；实现后 35 passed；ruff、mypy 对新文件无错误 | “计划由代码校验”六个场景的对应测试：未知类型 `test_unknown_type`；依赖成环 `test_dependency_cycle`；无依赖产物重叠 `test_independent_outputs_overlap`、`test_siblings_under_common_parent_overlap`；有依赖同路径 `test_dependent_subtasks_may_share_output`、`test_transitive_dependency_may_share_output`；验收不可执行 `test_command_not_in_allowlist`、`test_bad_regex`；只有存在性检查 `test_only_exists_checks`。另：接受 ```json 代码块包裹的回复；产物路径统一规范化后再比较 |
 | 2.2 | `pytest tests/test_orchestration_catalog.py -q` | 先建空导出，9 个失败；实现后 13 passed；ruff、mypy 对新文件无错误；另实际运行 research 的默认检查：合法 JSON 退出码 0，非法 JSON 退出码 1 | `default_checks` 采用模板形式（`when_suffix` + `{output}`），research 对 `.json` 产物加“能解析为 JSON”的检查（v2 任务集两道调研题的产物都是 JSON）；类型 id 必须与文件名一致；工具名按内置工具类的 `name` 校验 |
 | 2.3 | `pytest tests/test_orchestration_providers.py -q` | 先建空类，10 个失败；实现后 10 passed；ruff、mypy 对新文件无错误 | 解析结果带 `api_model`（登记表的 `name`，发给接口用）和 `provider_name`；按标识查不到时再按 `name` 查。ProviderPool 中 Ollama 的默认地址缺 `/v1`（I-008，范围外），本机已在 `.env` 设置 `OLLAMA_BASE_URL`，不影响 |
+| 2.4 | `pytest tests/test_orchestration_verify.py -q` | 先建空函数，12 个失败；实现后 12 passed（超时用例 3 秒超时后确认孙进程已结束）；ruff、mypy 对新文件无错误 | 异步实现，复用 `bash` 工具的 `_kill_process_tree`、`_new_process_group_kwargs`；开头的 `python` 换成当前解释器（工作区里的 `python.bat` 无法顶替）；输出中的密钥值遮盖。实验层 `experiments/harness/taskset.py` 有一份同步版的同类逻辑，本任务不合并，记为后续可简化之处 |
 
 ## 规格一致性
 

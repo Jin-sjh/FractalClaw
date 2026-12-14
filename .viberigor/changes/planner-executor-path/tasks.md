@@ -48,7 +48,7 @@
   - Verify: `pytest tests/test_orchestration_providers.py -q` 通过
   - Depends on: 1.2
 
-- [ ] 2.4 确定性验收
+- [x] 2.4 确定性验收
   - Files: `src/fractalclaw/orchestration/verify.py`、`tests/test_orchestration_verify.py`
   - Steps: 先写测试：产物存在、缺失；匹配、不匹配；命令退出码 0 与 1（`python -c` 构造）；命令超时（`python -c` 睡眠并启动一个子进程，超时后父子进程都已结束）；环境中设置 `DEEPSEEK_API_KEY` 时命令看不到它；命令以参数列表启动（含 shell 元字符的参数不被解释）→ 实现 `verify(checks, workdir)`，复用 `bash` 工具结束进程树的做法 → 跑测试
   - Verify: `pytest tests/test_orchestration_verify.py -q` 通过
