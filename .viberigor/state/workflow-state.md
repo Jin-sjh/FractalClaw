@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 5（M2：planner-executor-path，L4）
 - 分支：main
-- 当前阶段与步骤：S5-4 阶段 4 开发，第 1–4 组和 5.1–5.3 完成，停在检查点 CK4：待用户确认 C 组费用上限（CK1–CK3 已于 2026-12-14 确认）
+- 当前阶段与步骤：S5-4 阶段 4 开发，第 1–4 组和 5.1–5.3 完成，第 5 组完成（5.4、5.5 已跑），待进入阶段 5 代码审查（CK1–CK3 已于 2026-12-14 确认）
 - 当前需求及其目录：planner-executor-path，`.viberigor/changes/planner-executor-path/`。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 5（planner-executor-path）阶段 4 起点 9d41a18；执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
 - 推送：用户于 2026-12-11 要求把 main 直接推送到 origin（不开 PR），含执行段 4 的全部提交
-- 下一动作：用户确认 C 组每次运行与总费用上限后，做 5.4（真实规划调用确认 JSON 模式）和 5.5（C 组真实试跑）；I-005、I-007、I-008 待用户决定
+- 下一动作：阶段 5 代码审查；C 组试跑结果见 verification.md 5.5；I-005、I-007、I-008 待用户决定
 - 最后更新时间：2026-12-14
 
 ### 待决事项

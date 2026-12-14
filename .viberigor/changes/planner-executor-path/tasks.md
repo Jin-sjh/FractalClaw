@@ -154,7 +154,7 @@
   - No test needed: 真实模型的人工验收
   - Depends on: 5.3
 
-- [ ] 5.5 真实模型上的 C 组试跑（验收条件 12）
+- [x] 5.5 真实模型上的 C 组试跑（验收条件 12）
   - Files: `experiments/results/`（gitignore）、`.viberigor/changes/planner-executor-path/verification.md`
   - Steps: 开启保持唤醒 → `python -m experiments.baseline --tasks experiments/tasks/baseline_v2.yaml --groups C --output-dir experiments/results/v2-c` → 用 `trace_cli` 抽查计划校验、验收和升级事件 → 汇总 C 组与 A、B、L 的指标
   - Verify: 运行端到端完成；结果文件中每个任务都有运行标识；`verification.md` 记录成功率、成本、耗时和 `v2` 指标，与 A、B、L 并列
