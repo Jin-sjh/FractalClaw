@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 5（M2：planner-executor-path，L4）
 - 分支：main
-- 当前阶段与步骤：S5-2 阶段 2 方案，写 `design.md`
+- 当前阶段与步骤：S5-3 阶段 3 规格与任务
 - 当前需求及其目录：planner-executor-path，`.viberigor/changes/planner-executor-path/`。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
 - 推送：用户于 2026-12-11 要求把 main 直接推送到 origin（不开 PR），含执行段 4 的全部提交
-- 下一动作：写 `design.md`（L4，含工程评审、迁移顺序、兼容窗口、停止条件、回退路径）；I-005、I-007、I-008 待用户决定
+- 下一动作：写规格变更和 `tasks.md`；I-005、I-007、I-008 待用户决定
 - 最后更新时间：2026-12-14
 
 ### 待决事项
@@ -228,4 +228,5 @@
 | 步骤 | 阶段 | 内容 | 状态 | 结果 |
 |---|---|---|---|---|
 | S5-1 | 1 需求与分级 | 写 `proposal.md` | 完成：用户于 2026-12-14 确认 | 新能力 4 个（planning-protocol、agent-type-catalog、task-verification、artifact-aggregation），修改 3 个（agent-loop、execution-trace、experiment-harness），验收条件 13 条（第 12 条为真实模型的 C 组试跑） |
-| S5-2 | 2 方案 | 写 `design.md`，工程评审 | 进行中 | |
+| S5-2 | 2 方案 | 写 `design.md`，工程评审 | 完成：用户于 2026-12-14 确认 | 工程评审（全新上下文的子 agent）提出必须解决 2 条（提供方从哪来、执行者如何构造与运行）、建议解决 7 条、可以不管 2 条，另有 2 处事实错误；已全部核实并修订：新增提供方解析器、`create_executor` 与 `run_as_executor`、规划用单独引擎、执行者工作区复制整个根工作区、每个子任务至少一条非 exists 检查、llm_call 带档位以计算小模型 token 占比、包名改为 `orchestration`。提案第 11 条的指标名同步改为“小模型承担的 token 占比” |
+| S5-3 | 3 规格与任务 | 写 7 份规格变更和 `tasks.md` | 进行中 | |
