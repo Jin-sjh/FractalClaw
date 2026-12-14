@@ -105,7 +105,7 @@
   - Verify: `pytest tests/test_orchestration_e2e.py -q` 通过；`pytest tests/ -q` 全部通过
   - Depends on: 3.6
 
-- [ ] 3.8 检查点 CK3
+- [x] 3.8 检查点 CK3
   - Files: `.viberigor/changes/planner-executor-path/verification.md`、`.viberigor/state/workflow-state.md`
   - Steps: 跑全量测试和参考检查 → 记录结果 → 停下请用户确认
   - Verify: `pytest tests/ -q` 全部通过；`ruff check .` 不高于 1077，`mypy src/fractalclaw` 不高于 374
