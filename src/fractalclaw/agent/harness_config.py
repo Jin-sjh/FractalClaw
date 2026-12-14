@@ -13,6 +13,7 @@ VALID_PROTOCOLS = ("legacy", "v2")
 TIERS = ("strong", "small")
 # 验收命令允许的可执行文件。v2 任务集的验收都是 `python -c ...`
 DEFAULT_COMMAND_ALLOWLIST = ("python", "pytest")
+_KNOWN_KEYS = {"protocol", "max_parallel", "retry_limit", "models", "command_allowlist"}
 
 
 class HarnessConfigError(ValueError):
@@ -38,14 +39,15 @@ class HarnessConfig:
     @classmethod
     def from_dict(cls, raw: Optional[dict[str, Any]]) -> "HarnessConfig":
         raw = dict(raw or {})
-        unknown = set(raw) - {"protocol", "max_parallel", "retry_limit", "models", "command_allowlist"}
+        unknown = set(raw) - _KNOWN_KEYS
         if unknown:
             raise HarnessConfigError(f"harness 配置段有未知的键：{sorted(unknown)}")
 
         protocol = raw.get("protocol") or "legacy"
         if protocol not in VALID_PROTOCOLS:
             raise HarnessConfigError(
-                f"harness.protocol 的取值 {protocol!r} 不合法，合法取值为 {', '.join(VALID_PROTOCOLS)}"
+                f"harness.protocol 的取值 {protocol!r} 不合法，"
+                f"合法取值为 {', '.join(VALID_PROTOCOLS)}"
             )
 
         max_parallel = _int(raw, "max_parallel", 2, minimum=1)
@@ -56,7 +58,9 @@ class HarnessConfig:
             raise HarnessConfigError("harness.models 必须是映射，键为 strong、small")
         bad_tiers = set(models_raw) - set(TIERS)
         if bad_tiers:
-            raise HarnessConfigError(f"harness.models 只接受 strong、small，收到 {sorted(bad_tiers)}")
+            raise HarnessConfigError(
+                f"harness.models 只接受 strong、small，收到 {sorted(bad_tiers)}"
+            )
         models: dict[str, Optional[str]] = {tier: None for tier in TIERS}
         for tier, value in models_raw.items():
             if value is not None and not isinstance(value, str):
@@ -64,7 +68,10 @@ class HarnessConfig:
             models[tier] = value or None
 
         allowlist_raw = raw.get("command_allowlist", list(DEFAULT_COMMAND_ALLOWLIST))
-        if not isinstance(allowlist_raw, list) or not all(isinstance(x, str) and x for x in allowlist_raw):
+        valid_allowlist = isinstance(allowlist_raw, list) and all(
+            isinstance(x, str) and x for x in allowlist_raw
+        )
+        if not valid_allowlist:
             raise HarnessConfigError("harness.command_allowlist 必须是非空字符串列表")
 
         return cls(

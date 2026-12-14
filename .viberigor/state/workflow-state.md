@@ -7,12 +7,12 @@
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
 - 活跃执行段：执行段 5（M2：planner-executor-path，L4）
 - 分支：main
-- 当前阶段与步骤：S5-4 阶段 4 开发，第 1 组（开关与 I-007）
+- 当前阶段与步骤：S5-4 阶段 4 开发，第 1 组完成，停在检查点 CK1 待用户确认
 - 当前需求及其目录：planner-executor-path，`.viberigor/changes/planner-executor-path/`。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 5（planner-executor-path）阶段 4 起点 9d41a18；执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
 - 推送：用户于 2026-12-11 要求把 main 直接推送到 origin（不开 PR），含执行段 4 的全部提交
-- 下一动作：按 `tasks.md` 执行第 1 组，完成后在 CK1 停下；I-005、I-007、I-008 待用户决定
+- 下一动作：用户确认 CK1 后执行第 2 组（协议、目录、提供方与验收），完成后在 CK2 停下；I-005、I-007、I-008 待用户决定
 - 最后更新时间：2026-12-14
 
 ### 待决事项
@@ -230,4 +230,4 @@
 | S5-1 | 1 需求与分级 | 写 `proposal.md` | 完成：用户于 2026-12-14 确认 | 新能力 4 个（planning-protocol、agent-type-catalog、task-verification、artifact-aggregation），修改 3 个（agent-loop、execution-trace、experiment-harness），验收条件 13 条（第 12 条为真实模型的 C 组试跑） |
 | S5-2 | 2 方案 | 写 `design.md`，工程评审 | 完成：用户于 2026-12-14 确认 | 工程评审（全新上下文的子 agent）提出必须解决 2 条（提供方从哪来、执行者如何构造与运行）、建议解决 7 条、可以不管 2 条，另有 2 处事实错误；已全部核实并修订：新增提供方解析器、`create_executor` 与 `run_as_executor`、规划用单独引擎、执行者工作区复制整个根工作区、每个子任务至少一条非 exists 检查、llm_call 带档位以计算小模型 token 占比、包名改为 `orchestration`。提案第 11 条的指标名同步改为“小模型承担的 token 占比” |
 | S5-3 | 3 规格与任务 | 写 7 份规格变更和 `tasks.md` | 完成：用户于 2026-12-14 确认 | 规格：新能力 4 份、已有能力 3 份（都以 ADDED 追加，不改现有需求）。任务 24 个，分 5 组，含检查点 CK1–CK4；门禁检查通过：每个任务都有 Files、Steps、Verify，依赖都在前面、无循环，`design.md` 的未决问题不改变实现内容 |
-| S5-4 | 4 开发 | 按 `tasks.md` 执行，检查点 CK1–CK4 | 进行中 | 起点提交 9d41a18 |
+| S5-4 | 4 开发 | 按 `tasks.md` 执行，检查点 CK1–CK4 | 进行中，CK1 待确认 | 起点提交 9d41a18；第 1 组：cfe2dae（1.1）、77ba5b5（1.2）、f5aa811（1.3）、CK1 提交见下一条 |

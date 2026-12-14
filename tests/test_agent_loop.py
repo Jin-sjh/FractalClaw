@@ -387,7 +387,9 @@ class TestIterationLimitIsFailure:
         assert result.metadata["termination_reason"] == "max_iterations"
 
     async def test_flag_on_does_not_affect_answered(self):
-        agent, _ = make_agent([tool_call("fake", {}), text("done")], iteration_limit_is_failure=True)
+        agent, _ = make_agent(
+            [tool_call("fake", {}), text("done")], iteration_limit_is_failure=True
+        )
         result = await execute_self(agent)
         assert result.success is True
         assert result.error is None

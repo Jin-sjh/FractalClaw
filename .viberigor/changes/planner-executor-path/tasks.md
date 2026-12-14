@@ -21,7 +21,7 @@
   - Verify: `pytest tests/test_agent_loop.py -q` 通过；`TestMainLoop::test_max_iterations` 未修改且通过
   - Depends on: 1.1
 
-- [ ] 1.4 检查点 CK1
+- [x] 1.4 检查点 CK1
   - Files: `.viberigor/changes/planner-executor-path/verification.md`、`.viberigor/state/workflow-state.md`
   - Steps: 跑全量测试和参考检查 → 记录结果 → 停下请用户确认
   - Verify: `pytest tests/ -q` 全部通过（原有测试无删除、跳过）；`ruff check .` 不高于 1077，`mypy src/fractalclaw` 不高于 374
