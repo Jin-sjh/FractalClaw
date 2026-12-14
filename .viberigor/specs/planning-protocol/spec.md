@@ -115,3 +115,10 @@
 - **GIVEN** `harness.max_parallel` 为 1，同一波次有两个子任务
 - **WHEN** 运行
 - **THEN** 两个执行者不同时运行
+
+### Requirement: 规划提示约束检查的写法
+规划提示 SHALL 要求 matches 类验收只确认关键标识，不用正则限定括号、冒号、空格等写法；要检查行为时用 command。
+
+#### Scenario: 提示包含约束
+- **WHEN** 构造规划提示
+- **THEN** 提示包含对 matches 写法的上述约束

@@ -92,3 +92,16 @@
 - **GIVEN** 本需求之前生成的基线结果文件
 - **WHEN** 对它运行汇总
 - **THEN** 输出与之前一致，不报错
+
+### Requirement: 对照组可设置重试次数
+v2 对照组 SHALL 可以用 `retry_limit`（不小于 0 的整数）设置验收不过时同模型重试的次数；不写时取 harness 的默认值。取值不合法时加载对照组 SHALL 报错并指出组名。
+
+#### Scenario: 不重试
+- **GIVEN** 对照组设置 `retry_limit: 0`
+- **WHEN** 应用该对照组
+- **THEN** 根节点的 harness 配置的重试次数为 0
+
+#### Scenario: 取值不合法
+- **GIVEN** 对照组的 `retry_limit` 为负数
+- **WHEN** 加载对照组
+- **THEN** 报错，信息包含 `retry_limit` 和组名
