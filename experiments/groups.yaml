@@ -42,3 +42,17 @@ groups:
     allow_delegation: true
     budget:
       max_cost: 0.30
+  # v2 路径（planner-executor-path）：强模型规划，小模型执行，验收不过时重试、升级到强模型、通用执行者接手。
+  # 提供方按 configs/models.yaml 中各模型的 provider 确定（规划与升级走 deepseek，执行走本机 ollama），不写 provider。
+  # 并发 1、时间上限 3600 秒：同 B 组，本机 CPU 上并行执行者会互相拖慢。
+  # max_cost 沿用 A、L 的 0.30，是强模型部分的上限（规划、升级、接手）；真实运行前由用户确认。
+  C:
+    description: v2 路径，强模型规划、小模型执行（深度 1）
+    protocol: v2
+    model_role: strong
+    executor_model_role: small
+    allow_delegation: true
+    max_parallel: 1
+    budget:
+      max_cost: 0.30
+      max_seconds: 3600

@@ -22,10 +22,12 @@ from typing import Any, Optional
 import yaml
 
 from fractalclaw.agent.base import AgentConfig
+from fractalclaw.agent.harness_config import HarnessConfig
 from fractalclaw.llm.engine import LLMConfig
 from fractalclaw.plan.manager import PlanConfig
 
 BUDGET_KEYS = ("max_tokens", "max_cost", "max_seconds")
+PROTOCOLS = ("legacy", "v2")
 
 
 @dataclass
@@ -37,6 +39,11 @@ class GroupConfig:
     allow_delegation: bool = True
     budget: dict[str, Any] = field(default_factory=dict)
     provider: Optional[str] = None
+    # 执行路径：legacy（默认）或 v2；v2 下 model 是规划者和强模型档位，executor_model 是小模型档位
+    protocol: str = "legacy"
+    executor_model: Optional[str] = None
+    executor_model_role: Optional[str] = None
+    max_parallel: Optional[int] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -47,6 +54,10 @@ class GroupConfig:
             "allow_delegation": self.allow_delegation,
             "budget": dict(self.budget),
             "provider": self.provider,
+            "protocol": self.protocol,
+            "executor_model": self.executor_model,
+            "executor_model_role": self.executor_model_role,
+            "max_parallel": self.max_parallel,
         }
 
 
@@ -97,6 +108,24 @@ def load_groups(path: str | Path) -> GroupSet:
             if role not in models:
                 raise ValueError(f"对照组 {name} 的 model_role {role!r} 不在 models 中")
             model = models[role]
+        protocol = str(raw.get("protocol") or "legacy")
+        if protocol not in PROTOCOLS:
+            raise ValueError(
+                f"对照组 {name} 的 protocol {protocol!r} 不合法，合法取值为 {', '.join(PROTOCOLS)}"
+            )
+        executor_role = raw.get("executor_model_role")
+        executor_model = raw.get("executor_model")
+        if executor_model is None and executor_role is not None:
+            if executor_role not in models:
+                raise ValueError(
+                    f"对照组 {name} 的 executor_model_role {executor_role!r} 不在 models 中"
+                )
+            executor_model = models[executor_role]
+        max_parallel = raw.get("max_parallel")
+        if max_parallel is not None and (
+            isinstance(max_parallel, bool) or not isinstance(max_parallel, int) or max_parallel < 1
+        ):
+            raise ValueError(f"对照组 {name} 的 max_parallel 必须是不小于 1 的整数")
         budget = {**default_budget, **_clean_budget(raw.get("budget"), f"对照组 {name}")}
         groups[str(name)] = GroupConfig(
             name=str(name),
@@ -106,6 +135,10 @@ def load_groups(path: str | Path) -> GroupSet:
             allow_delegation=bool(raw.get("allow_delegation", True)),
             budget=budget,
             provider=raw.get("provider"),
+            protocol=protocol,
+            executor_model=executor_model,
+            executor_model_role=executor_role,
+            max_parallel=max_parallel,
         )
     return GroupSet(groups=groups, default_budget=default_budget, models=models, source=str(path))
 
@@ -117,6 +150,13 @@ def apply_group(config: AgentConfig, group: GroupConfig) -> AgentConfig:
     if not group.allow_delegation:
         plan_config.max_depth = 0
     config.plan_config = plan_config
+    if group.protocol == "v2":
+        harness = copy.deepcopy(config.harness_config) if config.harness_config else HarnessConfig()
+        harness.protocol = "v2"
+        harness.models = {"strong": group.model, "small": group.executor_model}
+        if group.max_parallel is not None:
+            harness.max_parallel = group.max_parallel
+        config.harness_config = harness
     if group.model:
         llm_config = copy.deepcopy(config.llm_config) if config.llm_config else LLMConfig()
         llm_config.model = group.model

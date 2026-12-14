@@ -114,7 +114,7 @@
 
 ## 4. 实验层
 
-- [ ] 4.1 对照组的执行路径与执行者模型，C 组
+- [x] 4.1 对照组的执行路径与执行者模型，C 组
   - Files: `experiments/harness/groups.py`、`experiments/harness/runner.py`、`experiments/baseline.py`、`experiments/groups.yaml`、`tests/test_experiments.py`
   - Steps: 先写测试：现有 A、B、L 配置加载结果不变；新字段 `protocol`、`executor_model_role`、`max_parallel` 被读取，`executor_model_role` 不在 `models` 中时报错；`v2` 组的根节点配置为 `harness.protocol: v2`、`harness.models` 按组设定；`v2` 组的提供方由解析器按模型条目取，不读 `DEFAULT_PROVIDER` → 实现 → 在 `groups.yaml` 加 C 组（`protocol: v2`、`model_role: strong`、`executor_model_role: small`、`max_parallel: 1`、`max_seconds: 3600`，`max_cost` 留待 CK4 与用户确认）→ 跑测试
   - Verify: `pytest tests/test_experiments.py -q` 通过

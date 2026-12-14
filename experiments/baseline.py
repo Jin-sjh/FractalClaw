@@ -46,6 +46,17 @@ def _make_provider(group: GroupConfig) -> Any:
     return provider
 
 
+def _make_v2_provider(group: GroupConfig) -> Any:
+    """v2 组的根节点提供方：按模型登记表中该模型的提供方确定，不读 DEFAULT_PROVIDER。"""
+    from dotenv import load_dotenv
+
+    from fractalclaw.orchestration.providers import ProviderResolver
+
+    load_dotenv(REPO_ROOT / ".env")
+    resolver = ProviderResolver.from_models_file(REPO_ROOT / "configs" / "models.yaml")
+    return resolver.resolve(group.model or "").provider
+
+
 def isolated_memory_config(global_memory_path: str) -> MemoryConfig:
     """实验用的记忆配置：只保留本次运行内的记忆，不读写项目记忆、会话、日志和共享的全局记忆。
 
@@ -79,7 +90,7 @@ def build_real_agent(group: GroupConfig, task: ExperimentTask, config: AgentConf
         def _build_memory_config(self) -> MemoryConfig:
             return isolated_memory_config(memory_dir)
 
-    provider = _make_provider(group)
+    provider = _make_v2_provider(group) if group.protocol == "v2" else _make_provider(group)
     factory = _ExperimentFactory(config_dir=REPO_ROOT / "configs", llm_provider=provider)
     config.memory_config = isolated_memory_config(memory_dir)
     if config.plan_config is None:

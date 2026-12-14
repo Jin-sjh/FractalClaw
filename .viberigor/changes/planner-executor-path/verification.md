@@ -25,6 +25,7 @@
 | 3.6 | `pytest tests/test_orchestration_aggregation.py -q` | 8 passed；ruff 无错误 | 聚合与运行结果的代码已在 3.4 随派发一并实现（见 3.4 说明），本任务的测试写在实现之后，属于对已有行为的确认，未经历“先失败”。覆盖：未声明文件不合并、未通过不合并、取通过的那次（升级版本）、下游覆盖上游、同波次同路径保留先完成者并发出违规事件（直接调用 `_aggregate` 构造，绕过校验）、结果的成功与错误文本、`_aggregate_child_outputs` 未被调用 |
 | 3.7 | `pytest tests/test_orchestration_e2e.py -q`；`pytest tests/ -q` | 接入前 2 个失败（v2 根节点、超预算），3 个约束类用例已通过（legacy 与未设置一致且不碰 v2、子节点不分流、导入 base 不加载 orchestration）；接入后 5 passed；全量 515 passed | 分流点在 `_run_loop` 初始化记忆、设置系统提示之后，`workflow` 判断之前，只对 `parent_id` 为空的根节点。端到端用例中规划、通用执行者发往强模型提供方，`code_write` 执行者发往小模型提供方，`llm_call` 的（角色、档位、模型）恰为三种组合；超预算时根节点结果为 `budget_exceeded`。legacy 用例比较的是“未设置”与“legacy”两次运行的调用序列和事件类型，不是与改动前的代码比较 |
 | 3.8 CK3 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw` | 515 passed（CK2 的 463 + 第 3 组新增 52）；ruff 1076、mypy 374，均不高于基线 | 待用户确认 |
+| 4.1 | `pytest tests/test_experiments.py -q` | 先写 7 个测试全部失败；实现后 65 passed；ruff 无新增 | A、B、L 的 `to_dict` 与改动前逐项一致（只多出默认值的新字段）。`test_shipped_groups_have_limits` 原断言组列表恰为 A、B、L，改为 A、B、L、C（C 组是本需求新增，A、B、L 的断言不变）。C 组 `max_cost` 暂填 0.30（沿用 A、L），**真实运行前须由用户在 CK4 确认**；`max_seconds` 3600、`max_parallel` 1。v2 组的根节点提供方由 `_make_v2_provider` 按模型条目取，测试确认只请求了登记表指定的提供方、没有用 `DEFAULT_PROVIDER` |
 
 ## 规格一致性
 

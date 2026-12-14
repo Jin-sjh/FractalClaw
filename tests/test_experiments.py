@@ -242,8 +242,8 @@ class TestGroups:
 
     def test_shipped_groups_have_limits(self):
         groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
-        assert list(groups.groups) == ["A", "B", "L"]
-        assert [g.allow_delegation for g in groups.groups.values()] == [False, False, True]
+        assert list(groups.groups) == ["A", "B", "L", "C"]
+        assert [g.allow_delegation for g in groups.groups.values()][:3] == [False, False, True]
         for group in groups.groups.values():
             assert group.budget.get("max_tokens") and group.budget.get("max_seconds")
 
@@ -656,3 +656,97 @@ class TestRealAgentMemory:
         assert root_memory.global_memory_path
         assert child_memory.global_memory_path == root_memory.global_memory_path
         assert "content" not in Path(root_memory.global_memory_path).parts[-3:]
+
+
+# ---- 对照组的执行路径与执行者模型、C 组（planner-executor-path 任务 4.1）
+
+V2_GROUPS = """
+models:
+  strong: strong-model
+  small: small-model
+groups:
+  A:
+    model_role: strong
+    allow_delegation: false
+  C:
+    description: 强模型规划、小模型执行
+    protocol: v2
+    model_role: strong
+    executor_model_role: small
+    max_parallel: 1
+    budget:
+      max_seconds: 3600
+"""
+
+
+class TestV2Groups:
+    def test_legacy_groups_unchanged(self, tmp_path):
+        groups = _groups(tmp_path)
+        for group in groups.groups.values():
+            assert group.protocol == "legacy"
+            assert group.executor_model is None and group.max_parallel is None
+
+    def test_new_fields_are_read(self, tmp_path):
+        c = load_groups(_write(tmp_path, V2_GROUPS, "g.yaml")).groups["C"]
+        assert (c.protocol, c.model, c.executor_model, c.max_parallel) == (
+            "v2", "strong-model", "small-model", 1,
+        )
+        assert c.to_dict()["protocol"] == "v2"
+        assert c.to_dict()["executor_model"] == "small-model"
+
+    def test_unknown_executor_model_role_errors(self, tmp_path):
+        body = V2_GROUPS.replace("executor_model_role: small", "executor_model_role: huge")
+        with pytest.raises(ValueError, match="C"):
+            load_groups(_write(tmp_path, body, "g.yaml"))
+
+    def test_invalid_protocol_errors(self, tmp_path):
+        body = V2_GROUPS.replace("protocol: v2", "protocol: v3")
+        with pytest.raises(ValueError, match="protocol"):
+            load_groups(_write(tmp_path, body, "g.yaml"))
+
+    def test_apply_group_sets_harness_for_v2_only(self, tmp_path):
+        from fractalclaw.agent.base import AgentConfig, AgentRole
+
+        groups = load_groups(_write(tmp_path, V2_GROUPS, "g.yaml"))
+        base = AgentConfig(name="root", role=AgentRole.ROOT)
+        v2 = apply_group(base, groups.groups["C"])
+        assert v2.harness_config.protocol == "v2"
+        assert v2.harness_config.models == {"strong": "strong-model", "small": "small-model"}
+        assert v2.harness_config.max_parallel == 1
+        assert v2.llm_config.model == "strong-model"
+        legacy = apply_group(base, groups.groups["A"])
+        assert legacy.harness_config is None
+
+    def test_shipped_c_group(self):
+        groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
+        c = groups.groups["C"]
+        assert c.protocol == "v2" and c.max_parallel == 1
+        assert c.model == groups.models["strong"] and c.executor_model == groups.models["small"]
+        assert c.budget["max_seconds"] == 3600
+        assert c.budget.get("max_tokens") and c.budget.get("max_cost")
+        assert list(groups.groups)[:3] == ["A", "B", "L"]
+
+    def test_v2_provider_comes_from_model_entry_not_default_provider(self, monkeypatch):
+        import dotenv
+
+        from experiments import baseline
+        from experiments.harness.groups import GroupConfig
+        from fractalclaw.llm import provider_pool
+
+        requested = []
+
+        class FakePool:
+            def get_provider(self, name):
+                requested.append(name)
+                return object()
+
+        monkeypatch.setattr(dotenv, "load_dotenv", lambda *a, **k: None)
+        monkeypatch.setenv("DEFAULT_PROVIDER", "openai")
+        monkeypatch.setattr(provider_pool, "ProviderPool", FakePool)
+        group = GroupConfig(
+            name="C", model="qwen2.5-32k:7b", model_role="strong", protocol="v2",
+            executor_model="deepseek-v4-pro",
+        )
+        provider = baseline._make_v2_provider(group)
+        assert provider is not None
+        assert requested == ["ollama"]
