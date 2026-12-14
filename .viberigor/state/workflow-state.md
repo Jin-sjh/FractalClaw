@@ -5,14 +5,14 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
-- 活跃执行段：执行段 4（补做真实模型的端到端运行和三组基线，CP0、CP1）
+- 活跃执行段：执行段 5（M2：planner-executor-path，L4）
 - 分支：main
-- 当前阶段与步骤：CP1 已通过（用户 2026-12-14 确认），执行段 4 完成；M2 范围已划定，待写需求提案
-- 当前需求及其目录：无。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
+- 当前阶段与步骤：S5-2 阶段 2 方案，写 `design.md`
+- 当前需求及其目录：planner-executor-path，`.viberigor/changes/planner-executor-path/`。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
 - 推送：用户于 2026-12-11 要求把 main 直接推送到 origin（不开 PR），含执行段 4 的全部提交
-- 下一动作：按下文“M2 范围”为 M2 另立需求，写提案（vr-spec-propose）；I-005、I-007、I-008 待用户决定
+- 下一动作：写 `design.md`（L4，含工程评审、迁移顺序、兼容窗口、停止条件、回退路径）；I-005、I-007、I-008 待用户决定
 - 最后更新时间：2026-12-14
 
 ### 待决事项
@@ -217,3 +217,15 @@
 - **附加**：修 I-007（用完迭代次数不再报告成功；至少在 `v2` 路径上生效）；M2 验收时在 v2 开发集上小规模试跑 C 组，开跑前另请用户确认预算。
 - **推后到 M3 以后**：类型目录其余三个类型（测试编写、结果摘要、验收判定）；权限授权与目录分区（I2、I3、I6）；会话记忆与知识来源接口；治理策略拆分、队列优先级；节点重放；完整状态机与全局调度；上下文预算与提交工具；模型档案与运行统计存储；轨迹采集与协议键。
 
+## 执行段 5
+
+- 需求：planner-executor-path（总体设计的 M2），目录 `.viberigor/changes/planner-executor-path/`
+- 等级：L4（C4 新增系统级执行路径；R2 默认 `legacy`、不迁移数据；需写兼容窗口与回退路径）
+- 范围依据：执行段 4 末尾的“M2 范围（用户于 2026-12-14 划定）”
+
+### 步骤表
+
+| 步骤 | 阶段 | 内容 | 状态 | 结果 |
+|---|---|---|---|---|
+| S5-1 | 1 需求与分级 | 写 `proposal.md` | 完成：用户于 2026-12-14 确认 | 新能力 4 个（planning-protocol、agent-type-catalog、task-verification、artifact-aggregation），修改 3 个（agent-loop、execution-trace、experiment-harness），验收条件 13 条（第 12 条为真实模型的 C 组试跑） |
+| S5-2 | 2 方案 | 写 `design.md`，工程评审 | 进行中 | |
