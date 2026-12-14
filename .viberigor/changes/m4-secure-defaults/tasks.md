@@ -110,7 +110,7 @@
   - Verify: 迁移后新旧文件集合一致，旧目录哈希不变；中止路径回到旧位置
   - No test needed: 这是对真实数据副本的一次性演练，自动化测试已在 3.2 覆盖
 
-- [ ] 5.2 `v2` 在 `enforce` 与受限命令下的真实试跑（检查点 CK3，先向用户确认费用上限）
+- [x] 5.2 `v2` 在 `enforce` 与受限命令下的真实试跑（检查点 CK3，先向用户确认费用上限）
   - Files: `experiments/groups.yaml`（如需临时组配置）、`.viberigor/changes/m4-secure-defaults/verification.md`
   - Steps: 用 C2 组配置在开发集上跑小规模（几个任务），设 `governance.mode: enforce`、`scrub_subprocess_env: true`；检查执行者的自查命令仍能运行，审计事件里没有合法访问被拒绝；记录拒绝次数
   - Verify: 结果文件里成功率不低于同配置的 `audit` 对照（用上一次 C2 重跑作参照），审计事件中 `denied` 的原因逐条可解释
