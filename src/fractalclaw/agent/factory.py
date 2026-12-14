@@ -13,6 +13,7 @@ from fractalclaw.llm import LLMConfig, ModelSelector, SelectionResult, SmartMode
 from fractalclaw.memory import MemoryConfig
 from fractalclaw.plan import PlanConfig
 from fractalclaw.tools import ToolConfig
+from fractalclaw.agent.harness_config import HarnessConfig
 from fractalclaw.tools.base import BaseTool
 from fractalclaw.tools.builtin import get_builtin_tools
 from fractalclaw.monitor.events import FALLBACK_UNKNOWN_TOOL_SKIPPED, emit_fallback
@@ -139,6 +140,7 @@ class AgentFactory:
             workflow=config.workflow,
             max_tool_error_rounds=config.max_tool_error_rounds,
             idle_repeat_rounds=config.idle_repeat_rounds,
+            harness_config=config.harness_config or self._build_harness_config(),
         )
         agent = BaseAgent(normalized_config)
         return self._configure_agent(agent, tool_defs, cache_key=cache_key)
@@ -166,6 +168,7 @@ class AgentFactory:
             tool_config=self._build_tool_config(),
             plan_config=self._build_plan_config(),
             workflow=data.workflow,
+            harness_config=self._build_harness_config(),
         )
 
         agent = BaseAgent(config)
@@ -236,6 +239,10 @@ class AgentFactory:
             max_branch_delegations=planning_settings.get("max_branch_delegations", 6),
             fail_fast_on_parallel_error=planning_settings.get("fail_fast_on_parallel_error", False),
         )
+
+    def _build_harness_config(self) -> HarnessConfig:
+        """Build the harness config (execution path switch) from global settings."""
+        return HarnessConfig.from_dict(self._get_settings().harness)
 
     def _register_tools(
         self,

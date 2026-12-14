@@ -26,6 +26,7 @@ from fractalclaw.common.types import TaskStructure
 from fractalclaw.tools import ToolCall, ToolConfig, ToolManager, ToolStatus
 from fractalclaw.tools.base import ToolNotFoundError
 from .execution import DelegationGovernance, PlanExecutionEngine
+from .harness_config import HarnessConfig
 from .loader import WorkflowConfig, WorkflowStep
 from .tree import AgentTree
 
@@ -208,6 +209,8 @@ class AgentConfig:
     workflow: Optional[WorkflowConfig] = None
     max_tool_error_rounds: int = 3
     idle_repeat_rounds: int = 3
+    # harness 配置段；None 视为 legacy
+    harness_config: Optional[HarnessConfig] = None
 
     def get_profile(self) -> AgentProfile:
         if self.profile is not None:

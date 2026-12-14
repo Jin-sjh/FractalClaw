@@ -4,6 +4,7 @@ import pytest
 from pathlib import Path
 
 from fractalclaw.agent.loader import ConfigLoader, AgentConfigData, GlobalSettings
+from fractalclaw.agent.harness_config import HarnessConfig, HarnessConfigError
 
 
 class TestConfigLoader:
@@ -146,3 +147,47 @@ class TestAgentConfigData:
         assert config.description == 'Test Description'
         assert config.role == 'specialist'
         assert len(config.tools) == 1
+
+
+class TestHarnessSettings:
+    """harness 配置段：执行路径开关与 v2 路径的参数"""
+
+    def test_defaults_when_missing(self, tmp_path: Path):
+        settings = ConfigLoader(tmp_path).load_settings()
+        harness = HarnessConfig.from_dict(settings.harness)
+        assert harness.protocol == "legacy"
+        assert harness.max_parallel == 2
+        assert harness.retry_limit == 1
+        assert harness.models == {"strong": None, "small": None}
+        assert "python" in harness.command_allowlist
+
+    def test_repo_settings_default_to_legacy(self):
+        loader = ConfigLoader(Path(__file__).parent.parent / "configs")
+        assert HarnessConfig.from_dict(loader.load_settings().harness).protocol == "legacy"
+
+    def test_v2_with_models(self, tmp_path: Path):
+        (tmp_path / "settings.yaml").write_text(
+            "harness:\n  protocol: v2\n  models:\n    small: qwen\n", encoding="utf-8"
+        )
+        harness = HarnessConfig.from_dict(ConfigLoader(tmp_path).load_settings().harness)
+        assert harness.protocol == "v2"
+        assert harness.models == {"strong": None, "small": "qwen"}
+
+    def test_invalid_protocol_is_config_error(self, tmp_path: Path):
+        (tmp_path / "settings.yaml").write_text("harness:\n  protocol: v3\n", encoding="utf-8")
+        with pytest.raises(HarnessConfigError) as excinfo:
+            ConfigLoader(tmp_path).load_settings()
+        assert "legacy" in str(excinfo.value) and "v2" in str(excinfo.value)
+
+    @pytest.mark.parametrize("key,value", [("max_parallel", 0), ("retry_limit", -1)])
+    def test_invalid_numbers_are_config_errors(self, tmp_path: Path, key, value):
+        (tmp_path / "settings.yaml").write_text(f"harness:\n  {key}: {value}\n", encoding="utf-8")
+        with pytest.raises(HarnessConfigError):
+            ConfigLoader(tmp_path).load_settings()
+
+    def test_factory_passes_harness_config_to_agents(self, tmp_path: Path):
+        from fractalclaw.agent.factory import AgentFactory
+
+        (tmp_path / "settings.yaml").write_text("harness:\n  protocol: v2\n", encoding="utf-8")
+        factory = AgentFactory(config_dir=tmp_path)
+        assert factory._build_harness_config().protocol == "v2"

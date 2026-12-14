@@ -10,7 +10,7 @@
   - Verify: `pytest tests/test_fakes.py -q` 通过；`pytest tests/ -q` 仍为 381 passed 以上
   - No test needed: 测试辅助代码，不改产品行为；它自己的测试即验证
 
-- [ ] 1.2 `harness` 配置段与执行路径开关
+- [x] 1.2 `harness` 配置段与执行路径开关
   - Files: `configs/settings.yaml`、`src/fractalclaw/agent/loader.py`（及其设置数据类）、`tests/test_loader.py`
   - Steps: 先写失败的测试：未设置时 `protocol` 为 `legacy`、`max_parallel` 为 2、`retry_limit` 为 1、`models.strong/small` 为空、命令白名单有默认值；`protocol: v3` 报配置错误并列出合法取值 → 在 `settings.yaml` 加 `harness` 段（`protocol: legacy`）→ loader 读取并校验 → 跑测试
   - Verify: `pytest tests/test_loader.py -q` 通过，新测试覆盖 planning-protocol“执行路径开关”的“非法取值”场景

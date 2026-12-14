@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import Any, Optional
 from dataclasses import dataclass, field
 
+from .harness_config import HarnessConfig
+
 
 @dataclass
 class GlobalSettings:
@@ -51,6 +53,9 @@ class GlobalSettings:
     })
     trace: dict[str, Any] = field(default_factory=lambda: {
         "store_content": True,
+    })
+    harness: dict[str, Any] = field(default_factory=lambda: {
+        "protocol": "legacy",
     })
 
 
@@ -155,6 +160,7 @@ class ConfigLoader:
             'tools': default_settings.tools,
             'budget': default_settings.budget,
             'trace': default_settings.trace,
+            'harness': default_settings.harness,
         }
         
         settings_path = self.config_dir / "settings.yaml"
@@ -165,7 +171,10 @@ class ConfigLoader:
             merged = self.deep_merge(default_dict, user_data)
         else:
             merged = default_dict
-        
+
+        # 不合法的 harness 配置在加载时报错，不等到运行时，也不缓存
+        HarnessConfig.from_dict(merged.get('harness'))
+
         self.settings = GlobalSettings(
             llm=merged.get('llm', {}),
             behavior=merged.get('behavior', {}),
@@ -174,6 +183,7 @@ class ConfigLoader:
             tools=merged.get('tools', {}),
             budget=merged.get('budget', {}),
             trace=merged.get('trace', {}),
+            harness=merged.get('harness', {}),
         )
         
         return self.settings

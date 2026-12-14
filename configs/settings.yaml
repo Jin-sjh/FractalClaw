@@ -40,3 +40,16 @@ tools:
   max_concurrent_calls: 5
   default_timeout: 30.0
   enable_approval: false
+
+# 执行路径。legacy：现有的两阶段规划与自由生成（默认）。
+# v2：强模型规划、执行者执行，深度 1；计划由代码校验，执行者从 configs/agent_types/ 选类型。
+harness:
+  protocol: legacy
+  max_parallel: 2        # v2：同一波次的执行者并发上限
+  retry_limit: 1         # v2：验收不通过时同模型重试的次数
+  models:                # v2：各档位的模型标识（configs/models.yaml）；不填时 strong 取根节点模型，small 取 strong
+    strong: null
+    small: null
+  command_allowlist:     # v2：验收命令允许的可执行文件
+    - python
+    - pytest

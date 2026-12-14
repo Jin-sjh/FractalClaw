@@ -9,6 +9,7 @@
 | 任务 | 运行的命令或检查 | 结果 | 备注 |
 |---|---|---|---|
 | 1.1 | `pytest tests/test_fakes.py -q`；`pytest tests/ -q` | 新测试先失败（缺 `configs_seen`），实现后 5 passed；全量 382 passed | 测试辅助代码，不改产品行为 |
+| 1.2 | `pytest tests/test_loader.py tests/test_factory.py -q`；`pytest tests/ -q` | 7 个新测试先以断言失败（建了空的 `HarnessConfig` 导出），实现后 25 passed；全量 389 passed | 命令白名单初始为 `python`、`pytest`（v2 任务集的验收全是 `python -c`），解决了 design.md 的一个未决问题；不合法配置在加载时报错且不缓存 |
 
 
 ## 规格一致性
