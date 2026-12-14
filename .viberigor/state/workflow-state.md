@@ -5,14 +5,14 @@
 ## 当前摘要
 
 - 项目类型（新项目／历史项目）与目标 Agent：历史项目；Claude Code（入口 `CLAUDE.md`）
-- 活跃执行段：执行段 5（M2：planner-executor-path，L4）
+- 活跃执行段：无（执行段 5 已关闭）
 - 分支：main
-- 当前阶段与步骤：S5-7 阶段 7 沉淀与归档：`knowledge.md` 已写，等用户审核两条项目规则建议，之后归档（阶段 1–6 完成；推送用户 2026-12-14 决定先不做）
-- 当前需求及其目录：planner-executor-path，`.viberigor/changes/planner-executor-path/`。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
+- 当前阶段与步骤：执行段 5（M2：planner-executor-path）已完成并归档；等待下一个任务
+- 当前需求及其目录：planner-executor-path，`.viberigor/changes/archive/2026-12-14-planner-executor-path/`。上一个需求 small-model-delegation-harness 已归档到 `.viberigor/changes/archive/2026-12-11-small-model-delegation-harness/`
 - 本任务起点提交与最近一次提交：执行段 5（planner-executor-path）阶段 4 起点 9d41a18；执行段 4 起点 fc15750
 - 阻塞与所需输入：任务集如何重选、强模型每次费用上限，待用户决定
 - 推送：用户于 2026-12-11 要求把 main 直接推送到 origin（不开 PR），含执行段 4 的全部提交；此后的提交（含执行段 5 全部）未推送，用户于 2026-12-14 决定先不推送
-- 下一动作：用户审核 `knowledge.md` 末尾两条项目规则建议；通过后写进 `.viberigor/rules/scopes/agent.md`，再用 vr-spec-archive 归档；I-005、I-007、I-008 待用户决定；推送、PR 未做
+- 下一动作：I-005、I-007、I-008 待用户决定；本地提交未推送；M2 的结论（C 组 4/8，低于 A 组）待用户决定下一步
 - 最后更新时间：2026-12-14
 
 ### 待决事项
@@ -219,7 +219,7 @@
 
 ## 执行段 5
 
-- 需求：planner-executor-path（总体设计的 M2），目录 `.viberigor/changes/planner-executor-path/`
+- 需求：planner-executor-path（总体设计的 M2），目录 `.viberigor/changes/archive/2026-12-14-planner-executor-path/`
 - 等级：L4（C4 新增系统级执行路径；R2 默认 `legacy`、不迁移数据；需写兼容窗口与回退路径）
 - 范围依据：执行段 4 末尾的“M2 范围（用户于 2026-12-14 划定）”
 
@@ -233,4 +233,4 @@
 | S5-4 | 4 开发 | 按 `tasks.md` 执行，检查点 CK1–CK4 | vr-incremental-implementation、vr-test-driven-development | 已完成 | 起点提交 9d41a18；第 1 组：cfe2dae、77ba5b5、f5aa811、40b06be（CK1，用户已确认）；第 2 组：d557b2e（2.1）、436b39f（2.2）、d983871（2.3）、1e46033（2.4）、46889ea（CK2，用户已确认）；第 3 组：c0f2966、58ac5cb、40739dd、198b8b2、995997c、d7dbd4a、37afeda、2694e31（CK3，用户已确认）；第 4、5 组：475974c（4.1）、fed39ea（4.2）、6f98d08（5.1）、f259700（5.2） | 用户确认 C 组费用上限后做 5.4、5.5 |
 | S5-5 | 5 回归与审查 | 规格一致性、六类验证、代码审查、QA | vr-spec-verify、vr-code-review-and-quality | 已完成 | 规格一致性：无 CRITICAL，5 条 WARNING 已处理；审查 12 条，important 5 条中 4 条已修（e7f0544），命令验收的环境变量与沙箱留给用户；全量 546 passed，ruff 1076、mypy 374；符号链接修复未实测（环境无权限）；5.5 真实试跑 4/8，低于 A 组 | 验收条件 12 的“省钱且不降成功率”未达成，由用户在阶段 7 判断 |
 | S5-6 | 6 交付 | 规格同步、变更说明、提交、推送和 PR | vr-spec-sync | 已完成（推送和 PR 未做） | 7 个能力同步进正式规格（新建 4、追加 3），3f8fbdd；变更说明在 verification.md；用户决定先不推送 | 本地比 origin/main 多 37 个提交 |
-| S5-7 | 7 沉淀与归档 | `knowledge.md`、规则更新、归档 | vr-spec-archive | 进行中 | `knowledge.md` 已写；等用户审核两条项目规则建议 | |
+| S5-7 | 7 沉淀与归档 | `knowledge.md`、规则更新、归档 | vr-spec-archive | 已完成 | 两条规则写进 `.viberigor/rules/scopes/agent.md`（05eb96b）；7 个能力已同步，归档到 `.viberigor/changes/archive/2026-12-14-planner-executor-path/`；任务 24/24 完成 | 执行段 5 关闭 |
