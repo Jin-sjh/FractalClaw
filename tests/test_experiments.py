@@ -242,8 +242,8 @@ class TestGroups:
 
     def test_shipped_groups_have_limits(self):
         groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
-        assert list(groups.groups) == ["A", "B", "L", "C", "C2"]
-        assert [g.allow_delegation for g in groups.groups.values()][:3] == [False, False, True]
+        assert list(groups.groups) == ["A", "B2", "B", "L", "C", "C2"]
+        assert [g.allow_delegation for g in groups.groups.values()][:4] == [False, False, False, True]
         for group in groups.groups.values():
             assert group.budget.get("max_tokens") and group.budget.get("max_seconds")
 
@@ -724,7 +724,7 @@ class TestV2Groups:
         assert c.model == groups.models["strong"] and c.executor_model == groups.models["small"]
         assert c.budget["max_seconds"] == 3600
         assert c.budget.get("max_tokens") and c.budget.get("max_cost")
-        assert list(groups.groups)[:3] == ["A", "B", "L"]
+        assert list(groups.groups)[:4] == ["A", "B2", "B", "L"]
 
     def test_v2_provider_comes_from_model_entry_not_default_provider(self, monkeypatch):
         import dotenv
