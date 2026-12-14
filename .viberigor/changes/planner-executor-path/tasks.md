@@ -75,7 +75,7 @@
   - Verify: `pytest tests/test_orchestration_executor.py tests/test_factory.py tests/test_agent_loop.py -q` 通过
   - Depends on: 2.2、3.1
 
-- [ ] 3.3 规划：JSON 请求、校验、重试与退回
+- [x] 3.3 规划：JSON 请求、校验、重试与退回
   - Files: `src/fractalclaw/orchestration/orchestrator.py`、`tests/test_orchestration_planning.py`
   - Steps: 先写测试：规划请求的 `response_format` 为 `{"type": "json_object"}`，提示词含 "json"、字段说明、示例、类型清单和根工作区文件清单；根节点自己的引擎配置没有 `response_format`；第一次不合法时第二次请求含错误原因、不含第一次回复；两次都不合法时发出两条计划校验事件和 `plan_validation_failed` 兜底事件，根节点自己执行且 `iteration_limit_is_failure` 为真；规划调用的 `llm_call` 角色为规划者 → 实现 `V2Orchestrator` 的规划部分 → 跑测试
   - Verify: `pytest tests/test_orchestration_planning.py -q` 通过
