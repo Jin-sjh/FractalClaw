@@ -66,8 +66,18 @@ async def verify(checks: Sequence[AnyCheck], workdir: Union[str, Path]) -> Verif
     return result
 
 
+def _resolves_inside(target: Path, root: Path) -> bool:
+    try:
+        target.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
 def _run_file_check(check: Union[ExistsCheck, MatchesCheck], root: Path) -> CheckResult:
     target = root / check.path
+    if target.is_symlink() or not _resolves_inside(target, root):
+        return CheckResult(check.describe(), False, f"路径是符号链接或指向工作区之外：{check.path}")
     if not target.is_file():
         return CheckResult(check.describe(), False, f"文件不存在：{check.path}")
     if isinstance(check, ExistsCheck):

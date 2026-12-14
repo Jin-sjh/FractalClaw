@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -21,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Optional, Union
 
 from fractalclaw.agent.base import AgentContext as AgentContextType
 from fractalclaw.agent.harness_config import HarnessConfig
+from fractalclaw.common.run_context import RunStopped
 from fractalclaw.llm.engine import LLMEngine
 from fractalclaw.monitor.events import (
     FALLBACK_PLAN_VALIDATION_FAILED,
@@ -30,7 +32,16 @@ from fractalclaw.monitor.events import (
 )
 
 from .catalog import GENERIC_TYPE, TypeCatalog, load_catalog
-from .protocol import CommandCheck, ExistsCheck, MatchesCheck, Plan, Subtask, parse_and_validate
+from .protocol import (
+    CONTRACT_FILE,
+    FRAMEWORK_DIRS,
+    CommandCheck,
+    ExistsCheck,
+    MatchesCheck,
+    Plan,
+    Subtask,
+    parse_and_validate,
+)
 from .providers import ProviderResolver, ProviderResolverError, ResolvedModel
 from .verify import VerificationResult, verify
 
@@ -39,12 +50,10 @@ if TYPE_CHECKING:
 
 REPO_CONFIGS = Path(__file__).resolve().parents[3] / "configs"
 # 根工作区里由框架建立的目录：不列给规划者，也不复制进执行者工作区
-FRAMEWORK_DIRS = frozenset({".monitor", ".harness", "memory", "agents", "__pycache__"})
 MAX_LISTED_FILES = 200
 PLAN_ATTEMPTS = 2
 # 思考模式的模型把思考 token 计入输出上限；4096 时思考用完、正文为空（见 verification.md 5.4）
 PLANNER_MIN_MAX_TOKENS = 16384
-CONTRACT_FILE = "CONTRACT.md"
 FAILURE_OUTPUT_CHARS = 800
 
 LEVEL_INITIAL = "initial"
@@ -186,6 +195,21 @@ PLANNER_PROMPT = """你是任务规划者。把用户的任务拆成交给执行
 """  # noqa: E501
 
 
+def _skip_symlinks(directory: str, names: list[str]) -> list[str]:
+    return [n for n in names if os.path.islink(os.path.join(directory, n))]
+
+
+def _inside(path: Path, root: Path) -> bool:
+    """路径本身不是符号链接，且解析后仍在 root 内。"""
+    if path.is_symlink():
+        return False
+    try:
+        path.resolve().relative_to(root.resolve())
+    except ValueError:
+        return False
+    return True
+
+
 class V2Orchestrator:
     def __init__(
         self,
@@ -239,7 +263,14 @@ class V2Orchestrator:
                     outcome.status = STATUS_SKIPPED
                     continue
                 runnable.append(outcome)
-            await asyncio.gather(*(self._guarded(semaphore, o, context) for o in runnable))
+            tasks = [asyncio.ensure_future(self._guarded(semaphore, o, context)) for o in runnable]
+            try:
+                await asyncio.gather(*tasks)
+            except BaseException:
+                for task in tasks:
+                    task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+                raise
             self._aggregate(runnable)
         return self._final_result()
 
@@ -401,7 +432,19 @@ class V2Orchestrator:
                 "branch_path": f"root/{subtask.id}",
             },
         )
-        attempt.result = await executor.run_as_executor(executor_context)
+        from fractalclaw.agent.base import AgentResult
+
+        try:
+            attempt.result = await executor.run_as_executor(executor_context)
+        except RunStopped:
+            raise
+        except Exception as exc:  # noqa: BLE001 - 模型服务错误要进入修复阶梯，不能中止整个运行
+            attempt.result = AgentResult(
+                success=False,
+                output="",
+                error=f"执行者运行出错：{type(exc).__name__}: {exc}",
+                metadata={"run_status": "failed", "termination_reason": "executor_error"},
+            )
         self.agent._checkpoint()
 
         attempt.verification = await verify(self._checks_for(subtask), workspace)
@@ -447,10 +490,10 @@ class V2Orchestrator:
             shutil.rmtree(target)
         target.mkdir(parents=True)
         for entry in self.root_workspace.iterdir():
-            if entry.name in FRAMEWORK_DIRS:
+            if entry.name in FRAMEWORK_DIRS or entry.is_symlink():
                 continue
             if entry.is_dir():
-                shutil.copytree(entry, target / entry.name)
+                shutil.copytree(entry, target / entry.name, ignore=_skip_symlinks)
             else:
                 shutil.copy2(entry, target / entry.name)
         contract = self.plan.interface_contract.strip() or "（本计划没有跨子任务的接口约定）"
@@ -530,6 +573,16 @@ class V2Orchestrator:
                 source = attempt.workspace / path
                 target = self.root_workspace / path
                 target.parent.mkdir(parents=True, exist_ok=True)
+                if not _inside(source, attempt.workspace) or not _inside(
+                    target.parent, self.root_workspace
+                ):
+                    self._emit(
+                        EventType.PROTOCOL_VIOLATION,
+                        success=False,
+                        message=f"Output {path} resolves outside its workspace",
+                        metadata={"violation": "output_outside_workspace", "path": path},
+                    )
+                    continue
                 shutil.copy2(source, target)
                 copied[path] = outcome.subtask.id
 

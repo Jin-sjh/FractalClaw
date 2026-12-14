@@ -94,13 +94,24 @@ class ValidationResult:
         return self.plan is not None and not self.errors
 
 
+# 框架自己使用的目录和文件：快照时跳过，计划不能把产物或验收指向它们
+FRAMEWORK_DIRS = frozenset({".monitor", ".harness", "memory", "agents", "__pycache__"})
+CONTRACT_FILE = "CONTRACT.md"
+
+
 def normalize_path(path: str) -> Optional[str]:
-    """把产物路径规范成工作区内的相对 POSIX 路径；越出工作区或为绝对路径时返回 None。"""
+    """把产物路径规范成工作区内的相对 POSIX 路径。
+
+    越出工作区、为绝对路径、或落在框架目录和接口约定文件上时返回 None。
+    """
     raw = (path or "").strip().replace("\\", "/")
     if not raw or raw.startswith("/") or _DRIVE.match(raw):
         return None
     normalized = posixpath.normpath(raw)
     if normalized in (".", "") or normalized == ".." or normalized.startswith("../"):
+        return None
+    first = normalized.split("/", 1)[0]
+    if first in FRAMEWORK_DIRS or normalized == CONTRACT_FILE:
         return None
     return normalized
 
@@ -221,7 +232,12 @@ def _check_checks(s: Subtask, allowed: set[str]) -> list[str]:
             except ValueError as exc:
                 errors.append(f"子任务 {s.id} 的验收命令 {check.command!r} 无法解析：{exc}")
                 continue
-            if executable_name(argv[0]) not in allowed:
+            if "/" in argv[0] or "\\" in argv[0]:
+                errors.append(
+                    f"子任务 {s.id} 的验收命令 {check.command!r} 的程序名不能带路径，"
+                    "只能写 allowlist 里的程序名"
+                )
+            elif executable_name(argv[0]) not in allowed:
                 errors.append(
                     f"子任务 {s.id} 的验收命令 {check.command!r} 使用了不允许的程序，"
                     f"只允许：{sorted(allowed)}"
@@ -285,7 +301,7 @@ def _check_overlaps(plan: Plan) -> list[str]:
         for b in subtasks[i + 1:]:
             if a.id in ups[b.id] or b.id in ups[a.id]:
                 continue
-            shared = sorted(set(a.outputs) & set(b.outputs))
+            shared = sorted({p.casefold() for p in a.outputs} & {p.casefold() for p in b.outputs})
             if shared:
                 errors.append(
                     f"子任务 {a.id} 和 {b.id} 之间没有依赖关系，却声明了相同的产物 {shared}；"

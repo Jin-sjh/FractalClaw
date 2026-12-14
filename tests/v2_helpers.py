@@ -66,6 +66,8 @@ class RoutedProvider(ScriptedProvider):
             if not script:
                 raise AssertionError(f"路由 {marker} 的脚本已用完")
             response = script.pop(0)
+            if isinstance(response, BaseException):
+                raise response
         self.intervals.append((marker or "", started, time.monotonic()))
         return response
 

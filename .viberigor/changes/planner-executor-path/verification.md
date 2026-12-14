@@ -35,7 +35,17 @@
 
 ## 规格一致性
 
-<`vr-spec-verify` 的汇总表、问题清单和结论。CRITICAL 写明如何修复；WARNING 写明已修复或留待用户确认的理由。检查不可用而改为手工检查时在这里注明。>
+用 `vr-spec-verify` 的方式由独立子代理只读检查（没有运行测试）。结论：任务 19/19 已勾选，24 条新增需求都有实现代码，**CRITICAL 0 条，WARNING 5 条，SUGGESTION 5 条**。
+
+| WARNING | 处理 |
+|---|---|
+| 1 接手模型与规格措辞不一致（规格写“根节点的模型”，代码用强档位模型） | 已修复：改规格措辞为“强模型档位的模型（`harness.models.strong`，未设置时即根节点的模型）”，代码不变；设计文档第 130 行本来就是这个意思 |
+| 2 “升级后的档位”场景没有测试 | 已修复：`test_escalated_calls_are_labelled_strong`（确认性测试，写完即通过） |
+| 3 “模型未登记”只测到解析器层 | 已修复：`test_unregistered_model_fails_the_run_without_default_provider`（确认性测试，写完即通过） |
+| 4 C 组费用上限的确认没有记录 | 已记录：用户 2026-12-14 在聊天里回复“同意，开跑”，针对的是每次运行 0.30 美元、总共 3 美元；5.5 中 ttl-lru-cache 花费 0.304 美元，超出每次上限，已记入 5.5 |
+| 5 “旧路径不变”的证据偏弱 | 已在“验收条件”表第 1 条写明：e2e 里的对比是“未设置”与 `legacy` 之间的，真正的保护是原有的旧路径测试（全部通过） |
+
+SUGGESTION：5.1 的验证选择串、“对比命令”措辞已改（tasks.md、design.md、proposal.md、experiment-harness 规格）；档位默认值说明事件（`harness_tier_defaults`）仍没有断言，未处理；项目规则 `.viberigor/rules/scopes/agent.md` 的更新留到阶段 7。
 
 ## 回归验证
 
@@ -43,34 +53,59 @@
 
 | 类别 | 命令 | 结果 | 新增失败 | 历史遗留 |
 |---|---|---|---|---|
-| 静态检查 | | | | |
-| 单元 | | | | |
-| 集成 | | | | |
-| 兼容性回归 | | | | |
-| 端到端 | | | | |
-| 性能与安全 | | | | |
+| 静态检查 | `ruff check .`；`mypy src/fractalclaw` | ruff 1076、mypy 374，不高于基线（≤1077、≤374）；新增的 orchestration 模块和新测试无任何 ruff 问题 | 无 | 基线内的存量问题 |
+| 单元 | `pytest tests/ -q` | 546 passed，2 skipped | 无 | 无 |
+| 集成 | 同上（C 组脚本化集成、两条路径各跑一次等） | 通过 | 无 | 无 |
+| 兼容性回归 | 同上（原有旧路径、委托、工厂、加载器测试） | 全部通过；`legacy` 路径未改动，审查另指出工厂对写错的 `harness` 配置会提前报错（nit，见审查表） | 无 | 无 |
+| 端到端 | 脚本化端到端 + 5.5 真实模型试跑 | 脚本化通过；真实试跑 4/8，见 5.5 | 无 | 无 |
+| 性能与安全 | 审查（子代理只读）；超时与进程树清理有测试 | 发现符号链接、命令路径、框架目录三类问题，已修复，见审查表 | 无 | 无 |
 
-没有运行的类别写明原因。
+那 2 个 skipped 是符号链接测试：当前 Windows 环境没有创建符号链接的权限，**符号链接相关的修复（验收拒绝链接、快照跳过链接、回写前检查）没有被真实运行验证**，只做了代码审阅。
 
 ## 审查
 
+范围：任务起点 9d41a18 到 HEAD 的全部提交（源码、配置、实验层），子代理只读审查，我逐条读代码核实。
+
 | 意见 | 来源 | 处理 |
 |---|---|---|
+| 1 执行者抛异常（如 Ollama 超时、500）时跳过修复阶梯，整个运行中止 | 代码审查（important） | 已核实并修复：`_attempt` 捕获异常，生成失败结果并进入重试、升级、接手；`RunStopped` 照常上抛。`test_executor_exception_goes_up_the_repair_ladder` |
+| 2 兄弟任务出错或被停止后，其余执行者继续运行 | 同上（important） | 已核实并修复：出错时取消同波次其余任务并等待其结束。`test_failing_subtask_cancels_running_siblings` |
+| 3 符号链接可以让验收通过并把工作区外的文件拷回根目录；快照会跟随链接 | 同上（important） | 已核实并修复：验收拒绝链接或解析到工作区外的路径；快照跳过符号链接；回写前检查源和目标都在各自工作区内，否则发 `protocol_violation`。**测试在本环境被跳过，未实测** |
+| 4 命令 allowlist 不是边界：带路径的程序名（`./pytest`）能通过；环境变量只按名字过滤 | 同上（important） | 部分修复：计划校验拒绝带路径分隔符的程序名（`test_command_with_path_separator_is_rejected`）。**未修**：环境变量改白名单、`pytest` 加 `--noconftest`、`python -c` 仍可执行任意代码。理由：执行者的 `bash` 工具本来就有同等权限，验收命令没有扩大信任范围；设计里应写明“这不是沙箱”。留给用户在阶段 7 决定 |
+| 5 计划的产物可以指向 `.monitor`、`memory`、`CONTRACT.md` 等框架路径 | 同上（important） | 已核实并修复：`normalize_path` 拒绝这些路径；`FRAMEWORK_DIRS`、`CONTRACT_FILE` 挪到 `protocol.py`。`test_outputs_in_framework_paths_are_rejected` |
+| 6 Windows 上大小写不同的同名产物没有被判重叠 | 同上（nit） | 已修复：按 `casefold` 比较。`test_overlap_is_case_insensitive` |
+| 7 验收输出无上限、正常退出后不清理子进程；8 正则在事件循环里同步执行；10 工作区清理与 `.harness` 体积；11 指标口径（小档位默认成强模型时仍标 small、计划失败率只计第一次失败）；12 未声明的辅助文件不回写 | 同上（nit） | 未处理，列入“未解决”，由用户确认是否另立任务 |
+| 9 工厂对写错的 `harness` 配置在 `legacy` 路径上也会报错 | 同上（nit） | 未处理：加载器本来就做同样的校验，行为一致，无害 |
 
 ## QA
 
-<实测的路径和结果。没有浏览器工具时写“未做真实浏览器验证”，并写明用什么代替。>
+本产品是命令行和库，没有浏览器界面，未做真实浏览器验证。主要路径的实测：5.4 真实规划调用和 5.5 的 C 组真实模型试跑（`python -m experiments.baseline ... --groups C`，退出码 0，结果文件和汇总表正常输出）；脚本化的端到端测试覆盖两条路径。
 
 ## 验收条件
 
-对应 `proposal.md` 的验收条件，逐条给出证据。
-
-| 验收条件 | 证据（测试名、命令输出或可观察结果） | 结论 |
+| 验收条件 | 证据 | 结论 |
 |---|---|---|
+| 1 `legacy` 行为不变 | 原有旧路径测试全部通过（546 passed）；`test_orchestration_e2e.py::TestLegacyUnchanged` 对比“未设置”与 `legacy`，证据偏弱，真正的保护是原有测试；`test_importing_agent_base_does_not_import_orchestration` | 通过（证据偏弱，已说明） |
+| 2 波次、目录类型、不再生成配置 | `test_orchestration_waves.py::TestWaves`、`test_orchestration_executor.py::test_no_config_generation`、`TestRootRouting` | 通过 |
+| 3 四类计划错误重试一次、再失败回退 | `test_orchestration_protocol.py` 四个用例；`test_orchestration_planning.py::{TestRetry,TestFallback}` | 通过 |
+| 4 执行者不能派生子节点，并留违规事件 | `TestNoSpawning::test_create_subagent_rejected`、`test_tools_are_exactly_the_type_tools`、`test_no_children_after_run` | 通过 |
+| 5 两个提供方，模型标识与档位一致 | `test_orchestration_e2e.py::test_v2_root_runs_orchestrator_with_two_providers`；本轮新增 `test_escalated_calls_are_labelled_strong` | 通过 |
+| 6 验收能识别缺失、不匹配、非零退出、声称成功但无产物 | `test_orchestration_verify.py`、`test_claimed_success_without_output_fails`；本轮新增符号链接拒绝（未实测） | 通过（符号链接部分未实测） |
+| 7 重试、升级、接手；工作区干净；兄弟不重跑 | `test_orchestration_repair.py::{TestRetry,TestEscalation}`、`TestAttemptWorkspace`；本轮新增执行者异常进入阶梯 | 通过 |
+| 8 只聚合通过且声明的产物，按依赖顺序 | `test_orchestration_aggregation.py` | 通过 |
+| 9 通用执行者记录与指标 | `TestEvents`、e2e、`test_experiments.py` 的指标测试 | 通过 |
+| 10 I-007：迭代用尽不报成功 | `test_agent_loop.py`、`test_iteration_limit_is_failure`、`TestNodeReport` | 通过 |
+| 11 实验组字段与 C 组 | `test_apply_group_sets_harness_for_v2_only`、`test_shipped_c_group`、`TestCGroupIntegration` | 通过 |
+| 12 真实模型 C 组试跑 | 5.4、5.5：跑通并产出指标；成功率 50%，低于 A 组 75% | “跑通”满足；“省钱且不降成功率”未达成，由用户判断 |
+| 13 全量测试与静态检查不低于基线 | 546 passed；ruff 1076；mypy 374 | 通过 |
 
 ## 未覆盖的范围
 
-<没有验证到的行为、环境或数据，以及原因。>
+- 符号链接相关修复没有真实运行过（当前环境不能创建符号链接）。
+- 真实模型只跑了一次 C 组（8 个任务）、一个本机模型 `qwen2.5-32k:7b`；没有重复运行，也没有在更大的任务集上验证；超时的三个任务没有看到升级路径在慢模型下的表现。
+- 命令验收仍然可以执行任意代码（环境变量也只按名字过滤），未做沙箱；这与执行者的 `bash` 工具信任级别相同。
+- 审查中的 nit 7、8、10、11、12 未处理。
+- 档位默认值说明事件（`harness_tier_defaults`）没有断言。
 
 ## 交付
 

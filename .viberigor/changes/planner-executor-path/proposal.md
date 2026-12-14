@@ -37,7 +37,7 @@ CP1 的基线显示：强模型单独完成 v2 开发集 6/8（75%），本机�
 - `.viberigor/specs/` 下七个能力的现有需求在两条路径上都成立。`agent-loop` 的“终止原因可见”不变；`legacy` 路径用完迭代次数时仍按现有逻辑判定成功与否（`TestMainLoop::test_max_iterations` 不改）。
 - CLI 命令及参数不变，不增加 `fractal` 子命令；`configs/settings.yaml`、`configs/models.yaml`、`configs/basic_agents/` 的现有键和默认值不变，只新增。
 - 监控事件 JSONL 只新增事件类型和字段，不改名、不删除。
-- 实验层 A、B、L 三组的配置写法和语义不变，CP1 的结果文件仍能被汇总和对比命令读取。
+- 实验层 A、B、L 三组的配置写法和语义不变，CP1 的结果文件仍能被汇总读取。
 - `pytest tests/ -q` 现有 381 个测试持续通过，无一删除或跳过；ruff、mypy 的失败数不高于基线（1077、374）。
 
 ## Acceptance Criteria

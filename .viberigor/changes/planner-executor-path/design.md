@@ -178,7 +178,7 @@
 ## Regression Scope
 
 - `pytest tests/ -q` 全部（基线 381 passed）。重点：`test_agent_loop.py`（`_execute_self` 的改动）、委派与聚合相关测试（`legacy` 分流不受影响）、`test_experiments.py`（对照组加载与指标汇总，A、B、L 的配置写法）。
-- 对 CP1 的三个结果文件运行汇总和对比命令，输出与改动前一致。
+- 对 CP1 的三个结果文件运行汇总，输出与改动前一致。
 - 用脚本化模型分别以 `legacy` 和 `v2` 跑同一个小任务（总体设计的回归要求“M2 之后在两条路径上各跑一次同一任务”）。
 - ruff、mypy 的失败数不高于基线（1077、374）。
 

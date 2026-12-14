@@ -131,7 +131,7 @@
 - [x] 5.1 C 组在脚本化模型上跑通（验收条件 11）
   - Files: `tests/test_experiments.py`
   - Steps: 写集成测试：两个任务的小任务集，C 组用强、弱两个脚本化提供方批量运行，其中一个子任务发生升级 → 输出六项指标和 `v2` 指标，结果文件含运行标识 → 跑测试
-  - Verify: `pytest tests/test_experiments.py -k c_group -q` 通过
+  - Verify: `pytest tests/test_experiments.py -k CGroupIntegration -q` 通过
   - Depends on: 4.2
 
 - [x] 5.2 两条路径各跑一次同一任务
