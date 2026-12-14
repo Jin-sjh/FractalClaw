@@ -154,3 +154,45 @@ def test_every_type_tool_checks_paths():
     for name in used - {"bash"}:  # bash 的路径限制由受限命令执行负责
         source = inspect.getsource(sys.modules[by_name[name].__module__])
         assert "check_path" in source, f"工具 {name} 没有经过 check_path"
+
+
+class TestReviewFixes:
+    async def test_external_context_without_workspace_relative_path(self, layout):
+        workspace, _ = layout
+        manager = _manager(workspace, [])
+        external = ToolContext(session_id="s", message_id="m", agent_name="a")
+        call = await manager.execute(
+            "write", {"file_path": "leak.txt", "content": "x"}, context=external
+        )
+        assert call.status == ToolStatus.SUCCESS
+        assert (workspace / "leak.txt").exists()  # 落在授权的工作区，不是进程的当前目录
+        assert not (os.getcwd() and os.path.exists(os.path.join(os.getcwd(), "leak.txt")))
+
+    async def test_search_and_find_skip_junction_to_outside(self, layout):
+        if os.name != "nt":
+            pytest.skip("junctions are Windows-only")
+        workspace, outside = layout
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(workspace / "junc"), str(outside)],
+            capture_output=True,
+            check=False,
+        )
+        if result.returncode != 0:
+            pytest.skip("cannot create junction")
+        manager = _manager(workspace, [])
+        found = await manager.execute("search", {"pattern": "outside", "path": "."})
+        assert "o.txt" not in found.result.output
+        listed = await manager.execute("find_files", {"pattern": "*.txt", "path": "."})
+        assert "o.txt" not in listed.result.output
+        assert "notes.txt" in listed.result.output
+
+    async def test_search_skips_file_symlink_to_outside(self, layout):
+        workspace, outside = layout
+        try:
+            os.symlink(outside / "o.txt", workspace / "link.txt")
+        except (OSError, NotImplementedError):
+            pytest.skip("no symlink privilege")
+        found = await _manager(workspace, []).execute(
+            "search", {"pattern": "outside", "path": "."}
+        )
+        assert "link.txt" not in found.result.output

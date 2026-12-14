@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Callable, Optional
 
@@ -84,6 +85,9 @@ class ToolContext:
 
         auth = self.authorization
         if auth is not None and auth.enforcing:
+            if not os.path.isabs(path) and auth.workspace:
+                # 判定的路径必须就是工具实际打开的路径：相对路径以授权的工作区为基准
+                path = os.path.join(auth.workspace, path)
             roots = auth.writable if access == "write" else auth.readable
             judgements = [judge_path(path, root) for root in roots]
             if any(j.inside for j in judgements):
@@ -126,6 +130,23 @@ class ToolContext:
                 "mode": "audit",
             }
         )
+
+    def path_allowed(self, path: str, access: str = "read") -> bool:
+        """带授权且 enforce 时，路径（解析符号链接和连接点之后）是否在授权目录内；
+        其余情况恒为 True。
+
+        遍历目录的工具用它逐个条目判定，跳过指向工作区之外的符号链接和连接点。
+        """
+        auth = self.authorization
+        if auth is None or not auth.enforcing:
+            return True
+        from fractalclaw.common.paths import judge_path
+
+        roots = auth.writable if access == "write" else auth.readable
+        try:
+            return any(judge_path(path, root).inside for root in roots)
+        except (OSError, ValueError):
+            return False
 
     def set_permission_manager(self, manager: "PermissionManager") -> None:
         """Set the permission manager for this context."""

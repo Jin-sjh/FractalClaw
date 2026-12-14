@@ -253,6 +253,7 @@ class ToolManager:
         elif self.authorization is not None and self.authorization.enforcing:
             # 调用方自带的上下文不能绕过授权
             context.authorization = self.authorization
+            context.workspace_path = self.authorization.workspace
             context.scrub_env = context.scrub_env or self.scrub_env
 
         if self.config.enable_approval and self.config.approval_callback:

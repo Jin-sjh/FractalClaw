@@ -78,6 +78,8 @@ def resolve_restricted(
     found = shutil.which(name, path=os.pathsep.join(kept))
     if found is None:
         raise CommandDeniedError(f"找不到程序 {name}")
+    if found.lower().endswith((".cmd", ".bat")):
+        raise CommandDeniedError(f"程序 {name} 是批处理脚本，会经 cmd.exe 解释参数，已拒绝")
     if workspace_resolved is not None:
         found_path = Path(found).resolve()
         if workspace_resolved in found_path.parents:

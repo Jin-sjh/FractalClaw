@@ -2,6 +2,7 @@
 
 import os
 import shutil
+import time
 from pathlib import Path
 
 from fractalclaw.memory import location, migration
@@ -92,6 +93,8 @@ def test_stale_temp_is_removed_first(tmp_path):
     stale = new.parent / "memory.migrating.99999"
     (stale / "junk").mkdir(parents=True)
     (stale / "junk" / "x.md").write_text("junk", encoding="utf-8")
+    long_ago = time.time() - 3600
+    os.utime(stale, (long_ago, long_ago))
     assert migrate_global_memory(old, new) == new
     assert not stale.exists()
     assert "junk/x.md" not in _snapshot(new)
@@ -150,3 +153,33 @@ class TestStoreIntegration:
     def test_legacy_default_unchanged(self, tmp_path, monkeypatch):
         monkeypatch.setattr(location, "DEFAULT_IN_USER_DIR", False)
         assert default_base_path() == location.LEGACY_CONTENT_PATH / "memory"
+
+
+def test_fresh_temp_of_another_process_is_left_alone(tmp_path):
+    old = _make_old(tmp_path)
+    new = tmp_path / "home" / "memory"
+    other = new.parent / "memory.migrating.12345.abcd"
+    other.mkdir(parents=True)
+    (other / "partial.md").write_text("x", encoding="utf-8")
+    assert migrate_global_memory(old, new) == new
+    assert other.exists()
+
+
+def test_data_appearing_after_check_is_not_deleted(tmp_path, monkeypatch):
+    old = _make_old(tmp_path)
+    new = tmp_path / "home" / "memory"
+    real = migration._has_files
+    calls = {"n": 0}
+
+    def racing(base):
+        if Path(base) == new:
+            calls["n"] += 1
+            if calls["n"] == 2:  # 复制之后、清理空目录之前，另一个进程写入了数据
+                (new / "semantic").mkdir(parents=True, exist_ok=True)
+                (new / "semantic" / "theirs.md").write_text("theirs", encoding="utf-8")
+        return real(base)
+
+    monkeypatch.setattr(migration, "_has_files", racing)
+    assert migrate_global_memory(old, new) == new
+    assert (new / "semantic" / "theirs.md").read_text(encoding="utf-8") == "theirs"
+    assert not list(new.parent.glob("memory.migrating.*"))

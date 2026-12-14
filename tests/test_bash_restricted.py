@@ -158,3 +158,11 @@ class TestBashAuditMode:
         manager.register_tool(BashTool())
         call = await manager.execute("bash", {"command": "echo hello"})
         assert "hello" in call.result.output
+
+
+def test_batch_script_in_allowlist_denied(tmp_path):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    (bindir / "tool.bat").write_text("@echo hi\r\n", encoding="utf-8")
+    with pytest.raises(CommandDeniedError):
+        resolve_restricted("tool", ["tool"], str(tmp_path / "ws"), path_env=str(bindir))

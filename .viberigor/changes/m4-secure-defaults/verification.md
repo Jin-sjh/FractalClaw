@@ -70,3 +70,18 @@
 ### 未覆盖
 - 符号链接逃逸的用例因本机没有权限而跳过（连接点用例已运行）。
 - 真实试跑只有 4 个任务，样本小。
+
+## 阶段 5 审查（独立子代理，2026-12-14）
+
+审查范围：`b52e884..HEAD` 的代码、配置和测试，加三份规格变更的逐条核对。发现并已修复：
+
+- **must-fix 1**：外部传入的、没有工作区的上下文，用相对路径写会落到进程当前目录（实测复现）。修复：`execute` 同时把上下文的 `workspace_path` 设为授权的工作区；`check_path` 的强制分支把相对路径以授权的工作区为基准再判定。新增测试 `TestReviewFixes::test_external_context_without_workspace_relative_path`。
+- **must-fix 2**：`search` 的 `os.walk` 会读指向工作区之外的文件符号链接，`find_files` 会列出连接点下的文件名。修复：新增 `ToolContext.path_allowed`，`search` 和 `find_files` 逐个目录、文件判定，跳过指向授权目录之外的条目。新增连接点和符号链接用例（符号链接用例本机无权限，跳过）。
+- **should-fix 3**：迁移的并发缺口。修复：遗留临时目录只清除超过 10 分钟的；临时目录名带随机后缀；清理 `new_base` 前重新检查是否已有文件，并且只自下而上删空目录，不再 `rmtree`。新增两个用例（别的进程的新临时目录不动；复制后出现的数据不被删）。
+- **should-fix 4**：Windows 上 `shlex.split(posix=True)` 会吃掉反斜杠。修复：三个类型的提示词要求路径分隔符用 `/`；拆分函数不改（避免影响验收命令）。
+- **should-fix 5**：白名单里的 `.cmd`、`.bat` 会经 cmd.exe 解释参数。修复：`resolve_restricted` 拒绝批处理脚本，新增用例。
+- 未处理的 nit：含 NUL 字节的路径会抛 `ValueError`（仍是拒绝，但没有审计事件）；硬链接不检测；受限环境仍继承宿主进程的 `PYTHONPATH` 等（只忽略了模型给的 `env`）；每次构造 `GlobalMemoryStore` 扫描两次目录。后两条已在变更说明的口径内，不改。
+
+规格核对：三份规格变更的所有场景都有对应的测试，除“legacy 节点在 enforce 下走工厂路径”只有管理器层的用例（工厂层由 `test_non_executor_agents_have_no_authorization` 覆盖）。
+
+修复后全量：656 passed, 4 skipped；ruff 1076；mypy 374。

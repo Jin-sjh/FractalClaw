@@ -74,11 +74,14 @@ class SearchTool(BaseTool):
                 pattern = None
 
             for root, _dirs, files in os.walk(search_path):
+                _dirs[:] = [d for d in _dirs if ctx.path_allowed(os.path.join(root, d))]
                 for filename in files:
                     if not fnmatch.fnmatch(filename, params.file_pattern):
                         continue
 
                     file_path = Path(root) / filename
+                    if not ctx.path_allowed(str(file_path)):
+                        continue
 
                     try:
                         content = file_path.read_text(encoding="utf-8", errors="ignore")
@@ -199,6 +202,7 @@ class FindFilesTool(BaseTool):
 
         try:
             for root, dirs, files in os.walk(search_path):
+                dirs[:] = [d for d in dirs if ctx.path_allowed(os.path.join(root, d))]
                 rel_root = Path(root).relative_to(search_path)
                 current_depth = len(rel_root.parts) if str(rel_root) != "." else 0
 
@@ -207,6 +211,8 @@ class FindFilesTool(BaseTool):
                     continue
 
                 for filename in files:
+                    if not ctx.path_allowed(os.path.join(root, filename)):
+                        continue
                     rel_path = rel_root / filename if str(rel_root) != "." else Path(filename)
                     # Normalise to forward slashes for consistent glob matching
                     rel_path_str = rel_path.as_posix()
