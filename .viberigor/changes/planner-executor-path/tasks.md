@@ -140,14 +140,14 @@
   - Verify: `pytest tests/test_orchestration_e2e.py -q` 通过
   - Depends on: 3.7
 
-- [ ] 5.3 检查点 CK4：真实模型试跑前
+- [x] 5.3 检查点 CK4：真实模型试跑前
   - Files: `.viberigor/changes/planner-executor-path/verification.md`、`.viberigor/state/workflow-state.md`、`experiments/groups.yaml`
   - Steps: 跑全量测试 → 核对 DeepSeek 密钥（只看长度）、本机 Ollama 与 `qwen2.5-32k:7b` 可用 → 停下请用户确认 C 组每次运行的费用上限和总上限，写入 `groups.yaml`
   - Verify: `pytest tests/ -q` 全部通过；用户在对话中确认了费用上限
   - No test needed: 检查点
   - Depends on: 5.1、5.2
 
-- [ ] 5.4 确认 DeepSeek 的 JSON 模式在思考模式下可用
+- [x] 5.4 确认 DeepSeek 的 JSON 模式在思考模式下可用
   - Files: `.viberigor/changes/planner-executor-path/verification.md`
   - Steps: 用 C 组的规划者配置，对 v2 开发集的一个任务只发一次规划请求，检查返回非空且通过校验；不可用时按 `design.md` 的停止条件处理（关闭规划请求的思考模式再试一次，仍不行则停下询问用户）
   - Verify: `verification.md` 记录这次调用的结果、用量和费用

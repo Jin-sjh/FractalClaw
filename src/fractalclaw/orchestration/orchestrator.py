@@ -42,6 +42,8 @@ REPO_CONFIGS = Path(__file__).resolve().parents[3] / "configs"
 FRAMEWORK_DIRS = frozenset({".monitor", ".harness", "memory", "agents", "__pycache__"})
 MAX_LISTED_FILES = 200
 PLAN_ATTEMPTS = 2
+# 思考模式的模型把思考 token 计入输出上限；4096 时思考用完、正文为空（见 verification.md 5.4）
+PLANNER_MIN_MAX_TOKENS = 16384
 CONTRACT_FILE = "CONTRACT.md"
 FAILURE_OUTPUT_CHARS = 800
 
@@ -607,7 +609,11 @@ class V2Orchestrator:
     def _planner_engine(self) -> LLMEngine:
         """规划用的独立引擎：根节点配置加 JSON 模式，根节点的提供方和运行上下文。"""
         root_llm = self.agent.llm
-        config = replace(root_llm.config, response_format={"type": "json_object"})
+        config = replace(
+            root_llm.config,
+            response_format={"type": "json_object"},
+            max_tokens=max(root_llm.config.max_tokens, PLANNER_MIN_MAX_TOKENS),
+        )
         engine = LLMEngine(config, provider=getattr(root_llm, "_provider", None))
         engine.set_run_context(self.agent._run_context, self.agent.id)
         engine.set_callbacks(on_call=self.agent._on_llm_call)

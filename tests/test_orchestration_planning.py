@@ -118,6 +118,14 @@ class TestPlanningRequest:
         assert TASK in prompt
         assert '"protocol_version": 1' in prompt  # 完整示例
 
+    async def test_planner_gets_room_for_thinking_tokens(self, tmp_path):
+        # 思考模式的模型（DeepSeek）把思考 token 计入输出上限：4096 时内容为空（5.4 真实调用所见）
+        agent, provider = make_root([text(valid_plan())], tmp_path / "ws")
+        agent._attach_run_context(context())
+        await orchestrator(agent).request_plan(context())
+        assert provider.configs_seen[0].max_tokens >= 16384
+        assert agent.llm.config.max_tokens < 16384
+
     async def test_root_engine_has_no_response_format(self, tmp_path):
         agent, _ = make_root([text(valid_plan())], tmp_path / "ws")
         agent._attach_run_context(context())
