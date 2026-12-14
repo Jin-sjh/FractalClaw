@@ -11,7 +11,7 @@ from typing import Any, Optional
 
 GOVERNANCE_MODES = ("audit", "enforce")
 COMMAND_LEVELS = ("closed", "restricted")
-DEFAULT_GOVERNANCE_MODE = "audit"
+DEFAULT_GOVERNANCE_MODE = "enforce"
 DEFAULT_SCRUB_SUBPROCESS_ENV = True
 DEFAULT_COMMAND_ALLOWLIST = ("python",)
 

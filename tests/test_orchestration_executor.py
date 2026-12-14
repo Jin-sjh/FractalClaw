@@ -181,7 +181,7 @@ class TestExecutorAuthorization:
         assert auth.readable == (resolved,) and auth.writable == (resolved,)
         assert auth.command_level == "restricted"
         assert auth.command_allowlist == ("python",)
-        assert auth.mode == "audit"  # 默认值在第 4 组之前保持旧值
+        assert auth.mode == "enforce"
 
     def test_research_is_closed(self, tmp_path):
         executor, _ = make_executor([], tmp_path, type_id="research")
@@ -211,3 +211,12 @@ class TestExecutorAuthorization:
         factory = AgentFactory(config_dir=config_dir)
         executor, _ = make_executor([], tmp_path, type_id="research", factory=factory)
         assert executor.tools.scrub_env is True
+
+
+class TestDefaultIsEnforce:
+    async def test_default_config_denies_outside_write(self, tmp_path):
+        executor, _ = make_executor([], tmp_path, type_id="research")
+        outside = tmp_path / "escaped.txt"
+        call = await executor.tools.execute("write", {"file_path": str(outside), "content": "x"})
+        assert call.status.value == "failed"
+        assert not outside.exists()

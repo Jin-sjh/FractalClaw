@@ -60,7 +60,7 @@ class GlobalSettings:
         "protocol": "legacy",
     })
     governance: dict[str, Any] = field(default_factory=lambda: {
-        "mode": "audit",
+        "mode": "enforce",
     })
     security: dict[str, Any] = field(default_factory=lambda: {
         "scrub_subprocess_env": True,

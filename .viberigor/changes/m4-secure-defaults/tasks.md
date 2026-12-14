@@ -90,7 +90,7 @@
   - Verify: `pytest tests/ -q` 通过；`python -c "from fractalclaw.common.governance import SecurityConfig; print(SecurityConfig().scrub_subprocess_env)"` 输出 `True`
   - Depends on: 2.4
 
-- [ ] 4.2 翻转 `governance.mode` 为 `enforce`（检查点 CK4b，先向用户确认，并且 5.2 的真实试跑已通过）
+- [x] 4.2 翻转 `governance.mode` 为 `enforce`（检查点 CK4b，先向用户确认，并且 5.2 的真实试跑已通过）
   - Files: `configs/settings.yaml`、`src/fractalclaw/common/governance.py`、相关测试
   - Steps: 用户确认后：改默认值 → 全量测试
   - Verify: `pytest tests/ -q` 通过；默认配置下 `v2` 越界写入被拒绝（`tests/test_enforce_paths.py`）

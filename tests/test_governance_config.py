@@ -10,9 +10,9 @@ from fractalclaw.common.governance import (
 
 
 def test_defaults():
-    assert GovernanceConfig().mode == "audit"
+    assert GovernanceConfig().mode == "enforce"
     assert SecurityConfig().scrub_subprocess_env is True
-    assert GlobalSettings().governance == {"mode": "audit"}
+    assert GlobalSettings().governance == {"mode": "enforce"}
     assert GlobalSettings().security == {"scrub_subprocess_env": True}
 
 
@@ -48,7 +48,7 @@ def test_loader_merges_defaults(tmp_path):
     (tmp_path / "settings.yaml").write_text(text, encoding="utf-8")
     s = ConfigLoader(tmp_path).load_settings()
     assert s.security["scrub_subprocess_env"] is True
-    assert s.governance["mode"] == "audit"
+    assert s.governance["mode"] == "enforce"
 
 
 def test_repo_settings_load():
