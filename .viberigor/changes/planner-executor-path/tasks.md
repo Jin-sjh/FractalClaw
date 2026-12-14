@@ -120,7 +120,7 @@
   - Verify: `pytest tests/test_experiments.py -q` 通过
   - Depends on: 3.7
 
-- [ ] 4.2 v2 路径的指标
+- [x] 4.2 v2 路径的指标
   - Files: `experiments/harness/metrics.py`、`experiments/harness/runner.py`（从事件文件收集）、`tests/test_experiments.py`
   - Steps: 先写测试：从构造的事件文件算出小模型 token 占比（升级后的强模型调用不计入）、升级触发率、接手率、通用执行者使用率、计划校验失败率、违规数；没有这些事件的组显示空缺；缺少新字段的旧结果文件能汇总 → 实现 → 对 CP1 的三个结果文件跑汇总，对比改动前的输出 → 跑测试
   - Verify: `pytest tests/test_experiments.py -q` 通过；`experiments/results/v2/20261211-214817.json`、`v2-rerun/20261212-084205.json`、`v2-qwen7b/20261213-211607.json` 的汇总输出与改动前一致

@@ -750,3 +750,121 @@ class TestV2Groups:
         provider = baseline._make_v2_provider(group)
         assert provider is not None
         assert requested == ["ollama"]
+
+
+# ---- v2 路径的指标（planner-executor-path 任务 4.2）
+
+
+def _ev(event_type, **metadata):
+    return {"event_type": event_type, "metadata": metadata}
+
+
+def _llm(tier, tokens, role="executor"):
+    meta = {"input_tokens": tokens - 10, "output_tokens": 10, "harness_role": role}
+    if tier:
+        meta["harness_tier"] = tier
+    return _ev("llm_call", **meta)
+
+
+def _events_with_escalation():
+    return [
+        _ev("plan_validated", attempt=1, errors=[]) | {"success": True},
+        _llm("strong", 1000, role="planner"),
+        _llm("small", 400),
+        _ev("task_verified", subtask="a", level="initial", passed=False),
+        _ev("task_verified", subtask="b", level="initial", passed=True),
+        _ev("repair_escalated", subtask="a", to_level="escalate"),
+        _llm("strong", 600),  # 升级后的强模型调用，不算小模型
+        _ev("task_verified", subtask="a", level="escalate", passed=True),
+    ]
+
+
+class TestV2Metrics:
+    def test_collect_counts_from_events(self):
+        from experiments.harness.metrics import collect_v2_stats
+
+        stats = collect_v2_stats(_events_with_escalation())
+        assert stats["small_tokens"] == 400
+        assert stats["total_tokens"] == 2000
+        assert stats["subtasks"] == 2
+        assert stats["escalated"] == 1 and stats["takeover"] == 0
+        assert stats["plan_invalid_first"] is False
+        assert stats["violations"] == 0 and stats["generic_used"] == 0
+
+    def test_collect_plan_failure_generic_takeover_violation(self):
+        from experiments.harness.metrics import collect_v2_stats
+
+        events = [
+            {**_ev("plan_validated", attempt=1, errors=["x"]), "success": False},
+            {**_ev("plan_validated", attempt=2, errors=[]), "success": True},
+            _ev("task_verified", subtask="a", level="initial", passed=False),
+            _ev("repair_escalated", subtask="a", to_level="takeover"),
+            _ev("generic_executor_used", subtask="a"),
+            _ev("protocol_violation", violation="same_wave_output_overlap"),
+        ]
+        stats = collect_v2_stats(events)
+        assert stats["plan_invalid_first"] is True
+        assert stats["takeover"] == 1 and stats["generic_used"] == 1 and stats["violations"] == 1
+
+    def test_run_without_v2_events_has_no_stats(self):
+        from experiments.harness.metrics import collect_v2_stats
+
+        assert collect_v2_stats([_llm("small", 100)]) is None
+        assert collect_v2_stats([]) is None
+
+    def _result(self, group, v2):
+        from experiments.harness.runner import TaskRunResult
+
+        return TaskRunResult(
+            group=group, task_id="t", run_id="r", success=True, agent_success=True,
+            run_status="completed", v2=v2,
+        )
+
+    def test_group_metrics_and_blank_for_groups_without_data(self):
+        from experiments.harness.metrics import collect_v2_stats
+
+        stats = collect_v2_stats(_events_with_escalation())
+        summary = summarize_groups([self._result("C", stats), self._result("A", None)])
+        c, a = summary["C"], summary["A"]
+        assert c["v2_small_token_share"] == pytest.approx(400 / 2000)
+        assert c["v2_escalation_rate"] == pytest.approx(1 / 2)
+        assert c["v2_takeover_rate"] == 0
+        assert c["v2_plan_failure_rate"] == 0
+        assert c["v2_violations"] == 0
+        assert all(v is None for k, v in a.items() if k.startswith("v2_"))
+        table = format_table(summary)
+        lines = table.splitlines()
+        c_line = next(line for line in lines if line.startswith("C") and "20.0%" in line)
+        a_line = next(
+            line for line in lines if line.startswith("A") and line.rstrip().endswith("-")
+        )
+        assert c_line and a_line
+
+    def test_table_unchanged_without_any_v2_group(self):
+        summary = summarize_groups([self._result("A", None)])
+        assert len(format_table(summary).splitlines()) == 2
+
+    @pytest.mark.parametrize(
+        "path",
+        [
+            "v2/20261211-214817.json",
+            "v2-rerun/20261212-084205.json",
+            "v2-qwen7b/20261213-211607.json",
+        ],
+    )
+    def test_old_result_files_still_summarize(self, path):
+        import json as _json
+
+        from experiments.harness.runner import TaskRunResult
+
+        file = Path(__file__).parent.parent / "experiments" / "results" / path
+        if not file.exists():
+            pytest.skip("结果文件不在本机（experiments/results 不入库）")
+        data = _json.loads(file.read_text(encoding="utf-8"))
+        known = set(TaskRunResult.__dataclass_fields__)
+        results = [
+            TaskRunResult(**{k: v for k, v in r.items() if k in known}) for r in data["results"]
+        ]
+        summary = summarize_groups(results)
+        assert all(m["v2_small_token_share"] is None for m in summary.values())
+        assert "v2" not in format_table(summary).lower()
