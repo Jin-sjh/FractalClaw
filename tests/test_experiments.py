@@ -868,3 +868,117 @@ class TestV2Metrics:
         summary = summarize_groups(results)
         assert all(m["v2_small_token_share"] is None for m in summary.values())
         assert "v2" not in format_table(summary).lower()
+
+
+# ---- C 组在脚本化模型上跑通（planner-executor-path 任务 5.1）
+
+
+class TestCGroupIntegration:
+    TASKS = """
+    tasks:
+      - id: t1
+        split: dev
+        task: create one.py
+        checks:
+          - file: one.py
+            pattern: "ok-one"
+      - id: t2
+        split: dev
+        task: create two.py
+        checks:
+          - file: two.py
+            pattern: "ok-two"
+    """
+
+    def _builder(self, small_id, small_provider, monkeypatch):
+        from fractalclaw.orchestration import orchestrator as orch_module
+        from fractalclaw.orchestration.providers import ProviderResolver
+        from tests.v2_helpers import RoutedProvider, plan_text, subtask, writes
+
+        real_init = orch_module.V2Orchestrator.__init__
+
+        def init(self, agent, **kwargs):
+            from fractalclaw.llm.model_profile import ModelRegistry
+
+            resolver = ProviderResolver(ModelRegistry())
+            resolver.register(small_id, small_provider)
+            kwargs.setdefault("resolver", resolver)
+            real_init(self, agent, **kwargs)
+
+        monkeypatch.setattr(orch_module.V2Orchestrator, "__init__", init)
+
+        strong_scripts = {
+            "t1": [plan_text(subtask("one", ["one.py"], goal="GOAL-ONE"))],
+            "t2": [
+                plan_text(subtask("two", ["two.py"], goal="GOAL-TWO")),
+                *writes("two.py", "ok-two"),  # 升级后强模型的执行者
+            ],
+        }
+        agents = {}
+
+        def build(group, task, config):
+            cfg = apply_group(config, group)
+            cfg.enable_reflection = False
+            routes = {"GOAL-TWO": strong_scripts["t2"][1:]} if task.id == "t2" else {}
+            strong = RoutedProvider(routes, default=strong_scripts[task.id][:1])
+            engine = LLMEngine(
+                LLMConfig(model=group.model, stream=False, max_retries=0), provider=strong
+            )
+            memory = MemoryManager(
+                MemoryConfig(
+                    enable_persistence=False, enable_session_save=False, enable_daily_log=False
+                )
+            )
+            agent = BaseAgent(
+                cfg, llm_engine=engine, memory_manager=memory, tool_manager=ToolManager()
+            )
+            agents[task.id] = agent
+            return agent
+
+        return build, agents
+
+    async def test_c_group_runs_two_tasks_with_one_escalation(
+        self, tmp_path, capsys, monkeypatch
+    ):
+        from experiments import baseline
+        from tests.v2_helpers import RoutedProvider, writes
+
+        groups = load_groups(Path(__file__).parent.parent / "experiments" / "groups.yaml")
+        c = groups.groups["C"]
+        no_file = [text("done")]
+        small = RoutedProvider({
+            "GOAL-ONE": writes("one.py", "ok-one"),
+            "GOAL-TWO": no_file * 2,  # 初次与重试都不产出文件，触发升级
+        })
+        builder, agents = self._builder(c.executor_model, small, monkeypatch)
+
+        tasks = _write(tmp_path, self.TASKS)
+        out_dir = tmp_path / "results"
+        code = await baseline.run_baseline(
+            [
+                "--tasks", str(tasks),
+                "--groups", "C",
+                "--output-dir", str(out_dir),
+                "--work-dir", str(tmp_path / "runs"),
+            ],
+            agent_builder=builder,
+        )
+
+        assert code == 0
+        out = capsys.readouterr().out
+        assert "v2 指标" in out
+        [result_file] = list(out_dir.glob("*.json"))
+        data = json.loads(result_file.read_text(encoding="utf-8"))
+        assert [r["task_id"] for r in data["results"]] == ["t1", "t2"]
+        assert all(r["run_id"] and r["success"] for r in data["results"])
+        metrics = data["metrics"]["C"]
+        assert set(metrics) >= {
+            "tasks", "successes", "success_rate", "total_cost",
+            "cost_per_success", "total_duration",
+        }
+        assert metrics["successes"] == 2
+        assert metrics["v2_escalation_rate"] == pytest.approx(0.5)
+        assert metrics["v2_takeover_rate"] == 0
+        assert 0 < metrics["v2_small_token_share"] < 1
+        assert data["groups"]["C"]["protocol"] == "v2"
+        assert all(a.config.harness_config.protocol == "v2" for a in agents.values())
