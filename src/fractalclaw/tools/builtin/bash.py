@@ -13,6 +13,7 @@ from typing import Dict, Optional
 
 from pydantic import Field
 
+from fractalclaw.common.commands import CommandDenied, resolve_restricted
 from fractalclaw.tools.base import BaseTool, ToolParameters, ToolResult
 from fractalclaw.tools.context import ToolContext
 from fractalclaw.tools.output import OutputHandler
@@ -71,6 +72,40 @@ class BashTool(BaseTool):
                     error_message=f"Command blocked by security policy: {reason}",
                 )
         
+        auth = ctx.authorization
+        restricted_argv: Optional[list[str]] = None
+        if auth is not None:
+            denial: Optional[str] = None
+            if auth.command_level == "closed":
+                denial = "该执行者不允许执行命令"
+            else:
+                try:
+                    restricted_argv = resolve_restricted(
+                        params.command, auth.command_allowlist, auth.workspace
+                    )
+                except CommandDenied as exc:
+                    denial = str(exc)
+            if denial is not None:
+                ctx.audit(
+                    {
+                        "kind": "command_denied" if auth.enforcing else "command_outside_policy",
+                        "tool": self.name,
+                        "command": params.command[:200],
+                        "reason": denial,
+                        "decision": "denied" if auth.enforcing else "allowed",
+                        "mode": auth.mode,
+                    }
+                )
+                if auth.enforcing:
+                    return ToolResult.error(
+                        title="bash", error_message=f"命令被拒绝：{denial}"
+                    )
+            if not auth.enforcing:
+                restricted_argv = None
+            else:
+                # 受限模式：工作目录固定为工作区，cwd 和 env 参数被忽略
+                params = params.model_copy(update={"cwd": auth.workspace, "env": None})
+
         logger.info(f"Executing bash command: {params.command[:100]}...")
         
         await ctx.ask_permission(PermissionRequest.for_bash_command(params.command))
@@ -100,19 +135,43 @@ class BashTool(BaseTool):
             cwd = str(cwd_path.absolute())
 
         env = os.environ.copy()
+        scrub = ctx.scrub_env or restricted_argv is not None
+        if scrub:
+            removed = _scrub_secrets(env)
+            if removed:
+                ctx.audit(
+                    {
+                        "kind": "secret_env_scrubbed",
+                        "tool": self.name,
+                        "names": removed,
+                        "once_key": "secret_env_scrubbed",
+                    }
+                )
         if params.env:
             env.update(params.env)
-        _audit_secret_env(ctx, env, self.name)
+        if not scrub:
+            _audit_secret_env(ctx, env, self.name)
 
         try:
-            process = await asyncio.create_subprocess_shell(
-                params.command,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-                cwd=cwd,
-                env=env,
-                **_new_process_group_kwargs(),
-            )
+            if restricted_argv is not None:
+                process = await asyncio.create_subprocess_exec(
+                    *restricted_argv,
+                    stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=cwd,
+                    env=env,
+                    **_new_process_group_kwargs(),
+                )
+            else:
+                process = await asyncio.create_subprocess_shell(
+                    params.command,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    cwd=cwd,
+                    env=env,
+                    **_new_process_group_kwargs(),
+                )
 
             outcome, stdout, stderr = await _communicate(process, timeout, ctx)
             if outcome == "timeout":
@@ -158,6 +217,16 @@ class BashTool(BaseTool):
                 title="bash",
                 error_message=f"Failed to execute command: {e}",
             )
+
+
+def _scrub_secrets(env: Dict[str, str]) -> list[str]:
+    """从继承的环境中去掉名称像密钥的变量，返回被去掉的名称（不含值）。"""
+    from fractalclaw.common.redact import is_secret_name
+
+    names = sorted(name for name in env if is_secret_name(name))
+    for name in names:
+        del env[name]
+    return names
 
 
 def _audit_secret_env(ctx: ToolContext, env: Dict[str, str], tool: str) -> None:
