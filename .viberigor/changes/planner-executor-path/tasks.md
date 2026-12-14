@@ -93,7 +93,7 @@
   - Verify: `pytest tests/test_orchestration_repair.py -q` 通过
   - Depends on: 2.4、3.4
 
-- [ ] 3.6 聚合与运行结果
+- [x] 3.6 聚合与运行结果
   - Files: `src/fractalclaw/orchestration/orchestrator.py`、`tests/test_orchestration_aggregation.py`
   - Steps: 先写测试：根工作区只出现通过的子任务声明的产物；未声明的文件、未通过的子任务的文件不出现；取通过的那次尝试的版本；有依赖的同路径产物取下游版本；同一波次同路径（绕过校验构造）发出 `protocol_violation` 并保留先完成者；全部通过时结果成功，有失败时错误列出失败和跳过的子任务；`_aggregate_child_outputs` 未被调用 → 实现 → 跑测试
   - Verify: `pytest tests/test_orchestration_aggregation.py -q` 通过
