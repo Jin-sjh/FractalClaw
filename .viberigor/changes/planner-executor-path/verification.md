@@ -17,6 +17,7 @@
 | 2.3 | `pytest tests/test_orchestration_providers.py -q` | 先建空类，10 个失败；实现后 10 passed；ruff、mypy 对新文件无错误 | 解析结果带 `api_model`（登记表的 `name`，发给接口用）和 `provider_name`；按标识查不到时再按 `name` 查。ProviderPool 中 Ollama 的默认地址缺 `/v1`（I-008，范围外），本机已在 `.env` 设置 `OLLAMA_BASE_URL`，不影响 |
 | 2.4 | `pytest tests/test_orchestration_verify.py -q` | 先建空函数，12 个失败；实现后 12 passed（超时用例 3 秒超时后确认孙进程已结束）；ruff、mypy 对新文件无错误 | 异步实现，复用 `bash` 工具的 `_kill_process_tree`、`_new_process_group_kwargs`；开头的 `python` 换成当前解释器（工作区里的 `python.bat` 无法顶替）；输出中的密钥值遮盖。实验层 `experiments/harness/taskset.py` 有一份同步版的同类逻辑，本任务不合并，记为后续可简化之处 |
 | 2.5 CK2 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw` | 463 passed（CK1 的 393 + 第 2 组新增 70）；ruff 1076、mypy 374，均不高于基线 | 待用户确认，并请用户看 `configs/agent_types/` 四个类型的提示词模板 |
+| 3.1 | `pytest tests/test_trace.py tests/test_monitor_events_characterization.py tests/test_fallback_events.py -q` | 新事件类型和带标签的 llm_call 两项先失败；实现后 50 passed；改动文件的 ruff 条数不变 | 标签设在引擎上（`LLMEngine.set_harness_labels`），随 `on_call` 上报，由节点的 `_on_llm_call` 并入元数据；规划者用独立引擎时同样适用。未设置时元数据不含这两个键 |
 
 ## 规格一致性
 

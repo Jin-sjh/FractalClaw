@@ -2,7 +2,12 @@
 
 import json
 
-from fractalclaw.monitor.events import EventCollector, EventType, FractalEvent
+from fractalclaw.monitor.events import (
+    FALLBACK_PLAN_VALIDATION_FAILED,
+    EventCollector,
+    EventType,
+    FractalEvent,
+)
 
 
 class TestEventModel:
@@ -394,3 +399,42 @@ class TestPreRunEvents:
 
         source = inspect.getsource(main)
         assert source.index("open_task_trace(") < source.index("await self._generate_root_agent(")
+
+
+# ---- v2 路径的事件与模型调用的角色、档位（planner-executor-path 任务 3.1）
+
+
+class TestV2Events:
+    V2_TYPES = [
+        "plan_validated",
+        "task_verified",
+        "repair_escalated",
+        "generic_executor_used",
+        "protocol_violation",
+    ]
+
+    def test_new_types_round_trip(self, tmp_path):
+        c = EventCollector(tmp_path)
+        c.set_task("t1")
+        for name in self.V2_TYPES:
+            c.emit(FractalEvent(event_type=EventType(name), task_id="t1", metadata={"k": name}))
+        c.stop()
+        assert [e.event_type.value for e in c.read_events("t1")] == self.V2_TYPES
+
+    def test_plan_validation_failed_fallback_code(self):
+        assert FALLBACK_PLAN_VALIDATION_FAILED == "plan_validation_failed"
+
+    async def test_llm_call_carries_harness_labels(self, collector):
+        agent, _ = make_root([text("hi")])
+        agent.llm.set_harness_labels(role="executor", tier="small")
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+        events = _events(collector, EventType.LLM_CALL)
+        assert events and all(e.metadata["harness_role"] == "executor" for e in events)
+        assert all(e.metadata["harness_tier"] == "small" for e in events)
+
+    async def test_llm_call_without_labels_unchanged(self, collector):
+        agent, _ = make_root([text("hi")])
+        await agent.run(AgentContext(task="t", metadata={"run_context": RunContext(run_id="t1")}))
+        [event] = _events(collector, EventType.LLM_CALL)
+        assert "harness_role" not in event.metadata
+        assert "harness_tier" not in event.metadata

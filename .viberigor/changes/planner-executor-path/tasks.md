@@ -63,7 +63,7 @@
 
 ## 3. 编排（检查点 CK3）
 
-- [ ] 3.1 v2 事件类型与模型调用的角色、档位
+- [x] 3.1 v2 事件类型与模型调用的角色、档位
   - Files: `src/fractalclaw/monitor/events.py`、`src/fractalclaw/llm/engine.py`（调用上报处）、`tests/test_trace.py`
   - Steps: 先写测试：新事件类型 `plan_validated`、`task_verified`、`repair_escalated`、`generic_executor_used`、`protocol_violation` 能写入并被 `EventCollector` 读回；`fallback` 新子类型 `plan_validation_failed`；给引擎设置角色和档位后，`llm_call` 事件元数据带 `harness_role`、`harness_tier`，未设置时不带（现有事件不变）→ 实现 → 跑测试
   - Verify: `pytest tests/test_trace.py tests/test_monitor_events_characterization.py tests/test_fallback_events.py -q` 通过

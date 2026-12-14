@@ -1768,6 +1768,7 @@ If needs_subagents is false, set "agents" to [].
                 "usage_estimated": info.get("usage_estimated"),
                 "error_type": info.get("error_type"),
                 "error": info.get("error"),
+                **(info.get("harness_labels") or {}),
             },
         )
 

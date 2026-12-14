@@ -176,6 +176,13 @@ class LLMEngine:
         self._on_call: Optional[Callable[[dict[str, Any]], None]] = None
         self._run_context: Optional[RunContext] = None
         self._node_id: str = ""
+        # v2 路径的调用标签（角色、档位），随 on_call 上报；未设置时不上报
+        self._harness_labels: dict[str, str] = {}
+
+    def set_harness_labels(self, role: Optional[str] = None, tier: Optional[str] = None) -> None:
+        """设置 v2 路径中本引擎的角色（planner、executor）和模型档位（strong、small）。"""
+        labels = {"harness_role": role, "harness_tier": tier}
+        self._harness_labels = {k: v for k, v in labels.items() if v}
 
     def set_run_context(self, run_context: Optional[RunContext], node_id: str) -> None:
         """设置运行上下文：每次调用前检查取消和预算，调用后把用量记入账本。"""
@@ -326,6 +333,7 @@ class LLMEngine:
             return
         self._on_call(
             {
+                **({"harness_labels": dict(self._harness_labels)} if self._harness_labels else {}),
                 "node_id": self._node_id,
                 "model": model,
                 "input_tokens": input_tokens,

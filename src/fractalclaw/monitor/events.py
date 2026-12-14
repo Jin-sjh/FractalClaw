@@ -53,6 +53,13 @@ class EventType(Enum):
     AUDIT = "audit"
     NODE_FINISHED = "node_finished"
 
+    # v2 执行路径（planner-executor-path）
+    PLAN_VALIDATED = "plan_validated"
+    TASK_VERIFIED = "task_verified"
+    REPAIR_ESCALATED = "repair_escalated"
+    GENERIC_EXECUTOR_USED = "generic_executor_used"
+    PROTOCOL_VIOLATION = "protocol_violation"
+
 
 @dataclass
 class FractalEvent:
@@ -96,6 +103,7 @@ FALLBACK_TOOL_ARGS_INVALID_JSON = "tool_args_invalid_json"
 FALLBACK_OUTPUT = "output_fallback"
 FALLBACK_UNKNOWN_TOOL_SKIPPED = "unknown_tool_skipped"
 FALLBACK_TRACE_WRITE_FAILED = "trace_write_failed"
+FALLBACK_PLAN_VALIDATION_FAILED = "plan_validation_failed"
 
 
 class EventCollector:
