@@ -29,6 +29,7 @@
 | 4.2 | `pytest tests/test_experiments.py -q`；对 CP1 三个结果文件重算汇总并与改动前逐字比较 | 先写 8 个测试全部失败；实现后 73 passed；三个结果文件（`v2/20261211-214817.json`、`v2-rerun/20261212-084205.json`、`v2-qwen7b/20261213-211607.json`）的汇总输出与改动前完全一致（diff 无差异）；ruff 无新增 | 仓库里没有单独的“对比命令”（任务清单和规格里提到的对比命令不存在），汇总只有 `summarize_groups` 与 `format_table`，旧文件按这两者验证。没有 v2 数据的组，v2 指标为 None、表中为“-”；整张 v2 表只在有 v2 数据时才输出，旧输出不变。小模型 token 占比按 `harness_tier == small` 的 `llm_call` 计，升级和接手的强模型调用算强模型 |
 | 5.1 | `pytest tests/test_experiments.py -k CGroupIntegration -q`（任务清单写的是 `-k c_group`，该选择串会同时命中 `test_shipped_c_group`，故改用类名） | 1 passed；ruff 无新增 | 用 `run_baseline` 命令跑 C 组，任务集两个任务，强、弱两个脚本化提供方：t1 小模型直接通过，t2 小模型初次与重试都不产出文件、升级到强模型后通过。结果文件两个任务都有运行标识且成功；C 组含六项指标；升级触发率 0.5、接手率 0、小模型 token 占比在 0 与 1 之间；输出含“v2 指标”表。这个测试是对已实现行为的确认，没有经历先失败 |
 | 5.2 | `pytest tests/test_orchestration_e2e.py -q` | 6 passed；ruff 无错误 | 同一任务（写 a.py）分别以 legacy 和 v2 用脚本化模型端到端运行：两次都成功、文件内容相同；v2 的结果标为 `execution_mode: v2` 并有计划校验和验收事件，legacy 节点没有任何 v2 事件类型。这个测试是对已实现行为的确认，没有经历先失败。`tests/v2_helpers.make_root` 增加了可选的 `tools` 参数 |
+| 5.3 CK4 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw`；核对密钥长度、Ollama 模型列表 | 532 passed（CK3 的 515 + 第 4、5 组新增 17）；ruff 1076、mypy 374，均不高于基线；`.env` 中 DeepSeek 密钥已填（长度 35，未显示内容）、`DEFAULT_PROVIDER=deepseek`、`OLLAMA_BASE_URL` 指向本机 `/v1`；本机 Ollama 在运行，`qwen2.5-32k:7b` 可用 | 待用户确认 C 组每次运行与总的费用上限后，才做 5.4、5.5（真实模型）。`groups.yaml` 中 C 组 `max_cost` 现为 0.30（沿用 A、L），未经用户确认前不开跑 |
 
 ## 规格一致性
 
