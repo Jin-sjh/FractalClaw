@@ -359,3 +359,38 @@ def test_default_limits_are_three():
     config = AgentConfig()
     assert config.max_tool_error_rounds == 3
     assert config.idle_repeat_rounds == 3
+
+
+class TestIterationLimitIsFailure:
+    """agent-loop：用完迭代次数可以判为未完成（I-007）。"""
+
+    async def test_flag_on_reports_failure(self):
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": str(i)}) for i in range(5)],
+            max_iterations=2,
+            iteration_limit_is_failure=True,
+        )
+        result = await execute_self(agent)
+        assert provider.call_count == 2
+        assert result.success is False
+        assert "达到迭代上限" in (result.error or "")
+        assert result.metadata["termination_reason"] == "max_iterations"
+
+    async def test_flag_off_keeps_current_behavior(self):
+        agent, provider = make_agent(
+            [tool_call("fake", {"value": str(i)}) for i in range(5)],
+            max_iterations=2,
+        )
+        result = await execute_self(agent)
+        assert provider.call_count == 2
+        assert result.success is True
+        assert result.metadata["termination_reason"] == "max_iterations"
+
+    async def test_flag_on_does_not_affect_answered(self):
+        agent, _ = make_agent([tool_call("fake", {}), text("done")], iteration_limit_is_failure=True)
+        result = await execute_self(agent)
+        assert result.success is True
+        assert result.error is None
+
+    def test_flag_defaults_off(self):
+        assert AgentConfig().iteration_limit_is_failure is False

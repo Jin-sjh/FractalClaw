@@ -211,6 +211,8 @@ class AgentConfig:
     idle_repeat_rounds: int = 3
     # harness 配置段；None 视为 legacy
     harness_config: Optional[HarnessConfig] = None
+    # 打开时，因达到迭代上限而结束的自己执行不算成功（I-007）；v2 路径的节点打开
+    iteration_limit_is_failure: bool = False
 
     def get_profile(self) -> AgentProfile:
         if self.profile is not None:
@@ -2547,6 +2549,13 @@ Execute this step using the available tools. Focus ONLY on this step.
         )
 
         loop_error = _LOOP_STOP_ERRORS.get(termination_reason)
+        # I-007：打开开关时，用完迭代次数说明工作没有做完，不报告成功
+        if (
+            loop_error is None
+            and self.config.iteration_limit_is_failure
+            and termination_reason == TERMINATION_MAX_ITERATIONS
+        ):
+            loop_error = "达到迭代上限，任务未完成"
 
         return AgentResult(
             success=not has_failed_tools and loop_error is None,

@@ -15,7 +15,7 @@
   - Steps: 先写失败的测试：未设置时 `protocol` 为 `legacy`、`max_parallel` 为 2、`retry_limit` 为 1、`models.strong/small` 为空、命令白名单有默认值；`protocol: v3` 报配置错误并列出合法取值 → 在 `settings.yaml` 加 `harness` 段（`protocol: legacy`）→ loader 读取并校验 → 跑测试
   - Verify: `pytest tests/test_loader.py -q` 通过，新测试覆盖 planning-protocol“执行路径开关”的“非法取值”场景
 
-- [ ] 1.3 用完迭代次数可以判为未完成（I-007）
+- [x] 1.3 用完迭代次数可以判为未完成（I-007）
   - Files: `src/fractalclaw/agent/base.py`（`AgentConfig`、`_execute_self` 结尾）、`tests/test_agent_loop.py`
   - Steps: 先写两个测试：开关打开、`max_iterations=2`、工具都成功时结果不是成功、错误为“达到迭代上限”、终止原因为 `max_iterations`；开关关闭时与现有行为一致 → 第一个测试失败后，在 `AgentConfig` 加 `iteration_limit_is_failure: bool = False`，`_execute_self` 结尾按它判定 → 跑测试
   - Verify: `pytest tests/test_agent_loop.py -q` 通过；`TestMainLoop::test_max_iterations` 未修改且通过

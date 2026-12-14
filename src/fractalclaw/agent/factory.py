@@ -141,6 +141,7 @@ class AgentFactory:
             max_tool_error_rounds=config.max_tool_error_rounds,
             idle_repeat_rounds=config.idle_repeat_rounds,
             harness_config=config.harness_config or self._build_harness_config(),
+            iteration_limit_is_failure=config.iteration_limit_is_failure,
         )
         agent = BaseAgent(normalized_config)
         return self._configure_agent(agent, tool_defs, cache_key=cache_key)
