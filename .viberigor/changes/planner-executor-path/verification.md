@@ -12,6 +12,7 @@
 | 1.2 | `pytest tests/test_loader.py tests/test_factory.py -q`；`pytest tests/ -q` | 7 个新测试先以断言失败（建了空的 `HarnessConfig` 导出），实现后 25 passed；全量 389 passed | 命令白名单初始为 `python`、`pytest`（v2 任务集的验收全是 `python -c`），解决了 design.md 的一个未决问题；不合法配置在加载时报错且不缓存 |
 | 1.3 | `pytest tests/test_agent_loop.py tests/test_factory.py -q`；`pytest tests/ -q` | 先加字段使测试以断言失败（`test_flag_on_reports_failure`），实现后 37 passed；全量 393 passed | `TestMainLoop::test_max_iterations` 未修改且通过；开关关闭的测试在实现前就通过（约束类测试，符合预期）；`create_from_config` 同步传递该字段 |
 | 1.4 CK1 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw` | 393 passed（起点 381 + 新增 12，原有测试无删除、跳过）；ruff 先是 1081（高于基线 1077，新增 5 条均为本任务的超长行、另有 1 条历史失败随 loader 改动消失），修正后 1076；mypy 374（与基线相同） | 发现：项目规则 `.viberigor/rules/scopes/agent.md` 写着“结构字段由代码构造，不让 LLM 生成”，v2 路径按已确认的方案改为“模型填写、代码校验”，`legacy` 不变；规则正文需在阶段 7 提请用户更新 |
+| 2.1 | `pytest tests/test_orchestration_protocol.py -q` | 先建空导出，25 个以断言失败；实现后 35 passed；ruff、mypy 对新文件无错误 | “计划由代码校验”六个场景的对应测试：未知类型 `test_unknown_type`；依赖成环 `test_dependency_cycle`；无依赖产物重叠 `test_independent_outputs_overlap`、`test_siblings_under_common_parent_overlap`；有依赖同路径 `test_dependent_subtasks_may_share_output`、`test_transitive_dependency_may_share_output`；验收不可执行 `test_command_not_in_allowlist`、`test_bad_regex`；只有存在性检查 `test_only_exists_checks`。另：接受 ```json 代码块包裹的回复；产物路径统一规范化后再比较 |
 
 ## 规格一致性
 

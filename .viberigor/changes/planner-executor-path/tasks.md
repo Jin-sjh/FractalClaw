@@ -30,7 +30,7 @@
 
 ## 2. 协议、目录、提供方与验收（检查点 CK2）
 
-- [ ] 2.1 计划结构与代码校验
+- [x] 2.1 计划结构与代码校验
   - Files: `src/fractalclaw/orchestration/__init__.py`、`src/fractalclaw/orchestration/protocol.py`、`tests/test_orchestration_protocol.py`
   - Steps: 先写测试：合法计划通过；空内容、非 JSON、缺字段各判不合法；未知类型、依赖成环、引用不存在的依赖、无依赖子任务产物重叠（直接与传递依赖各一例）、有依赖子任务同路径允许、只有存在性检查、路径越出工作区、正则不可编译、命令不在白名单各判不合法，原因文本指出对象 → 用 pydantic 定义计划、子任务、三种验收条件，实现 `parse_and_validate(text, catalog_types, allowlist)` 返回计划或错误列表；为每个输出自动附加存在性检查 → 跑测试
   - Verify: `pytest tests/test_orchestration_protocol.py -q` 通过，planning-protocol“计划由代码校验”的六个场景各有对应测试
