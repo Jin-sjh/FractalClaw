@@ -36,7 +36,8 @@ class RuntimeChildArtifacts:
     model_selection: Optional[SelectionResult] = None
 
 
-# 执行者一次要写完整个文件，思考模式的模型还要把思考 token 计入输出上限；4096 时写文件的调用被截断（C2 试跑的 semver）
+# 执行者一次要写完整个文件，思考模式的模型还要把思考 token 计入输出上限；
+# 4096 时写文件的调用被截断（C2 试跑的 semver）
 EXECUTOR_MIN_MAX_TOKENS = 16384
 
 class AgentFactory:
