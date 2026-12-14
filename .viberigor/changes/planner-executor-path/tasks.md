@@ -87,7 +87,7 @@
   - Verify: `pytest tests/test_orchestration_waves.py -q` 通过
   - Depends on: 3.2、3.3
 
-- [ ] 3.5 验收与三级修复
+- [x] 3.5 验收与三级修复
   - Files: `src/fractalclaw/orchestration/orchestrator.py`、`tests/test_orchestration_repair.py`
   - Steps: 先写测试（强、弱两个脚本化提供方，经解析器覆盖表注入）：执行者报告成功但产物缺失判不通过；重试请求含上次失败的条件；升级后的请求发往强模型，对话不含小模型任何消息和失败信息，工作区不含上次尝试的文件；接手请求含完整计划和最近一次失败信息，使用 `generic` 模板；任一级通过即停；强档位子任务跳过升级；已通过的兄弟不重跑；每次尝试一条 `task_verified` 事件，升级和接手各一条 `repair_escalated`；设置费用上限后修复中超限，运行以“超出预算”结束且不再开始新尝试 → 实现 → 跑测试
   - Verify: `pytest tests/test_orchestration_repair.py -q` 通过

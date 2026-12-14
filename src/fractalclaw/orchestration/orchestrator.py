@@ -43,6 +43,7 @@ FRAMEWORK_DIRS = frozenset({".monitor", ".harness", "memory", "agents", "__pycac
 MAX_LISTED_FILES = 200
 PLAN_ATTEMPTS = 2
 CONTRACT_FILE = "CONTRACT.md"
+FAILURE_OUTPUT_CHARS = 800
 
 LEVEL_INITIAL = "initial"
 LEVEL_RETRY = "retry"
@@ -288,12 +289,66 @@ class V2Orchestrator:
         outcome.finished_at = time.monotonic()
 
     async def _run_subtask(self, outcome: SubtaskOutcome, context: "AgentContext") -> None:
+        """一次初始尝试，未通过时依次修复，任一级通过即停：
+
+        1. 重试：同类型同档位，最多 `retry_limit` 次，任务说明附上一次的失败信息；
+        2. 升级：同类型换强模型，不附小模型的任何历史和失败信息（档位本来就是强的跳过）；
+        3. 接手：通用执行者、强模型，附完整计划和最近一次的失败信息。
+        """
         subtask = outcome.subtask
         agent_type = self.catalog.get(subtask.type)
-        attempt = await self._attempt(
-            outcome, LEVEL_INITIAL, agent_type.id, agent_type.tier, context
+        last = await self._attempt(outcome, LEVEL_INITIAL, agent_type.id, agent_type.tier, context)
+        for _ in range(self.harness.retry_limit):
+            if last.passed:
+                break
+            last = await self._attempt(
+                outcome, LEVEL_RETRY, agent_type.id, agent_type.tier, context,
+                [self._failure_section(last)],
+            )
+        if not last.passed and agent_type.tier != "strong":
+            self._emit_escalation(subtask, last, LEVEL_ESCALATE)
+            last = await self._attempt(outcome, LEVEL_ESCALATE, agent_type.id, "strong", context)
+        if not last.passed:
+            self._emit_escalation(subtask, last, LEVEL_TAKEOVER)
+            last = await self._attempt(
+                outcome, LEVEL_TAKEOVER, GENERIC_TYPE, "strong", context,
+                [self._plan_section(subtask), self._failure_section(last)],
+            )
+        outcome.status = STATUS_PASSED if last.passed else STATUS_FAILED
+
+    def _emit_escalation(self, subtask: Subtask, last: Attempt, to_level: str) -> None:
+        self._emit(
+            EventType.REPAIR_ESCALATED,
+            message=f"Subtask {subtask.id}: {last.level} -> {to_level}",
+            metadata={
+                "subtask": subtask.id,
+                "from_level": last.level,
+                "to_level": to_level,
+                "attempts_so_far": last.number,
+            },
         )
-        outcome.status = STATUS_PASSED if attempt.passed else STATUS_FAILED
+
+    @staticmethod
+    def _failure_section(attempt: Attempt) -> str:
+        lines = ["## 上一次尝试未通过验收", "未通过的检查："]
+        failures = attempt.verification.failures() if attempt.verification else []
+        for failure in failures:
+            lines.append(f"- {failure.check}：{failure.detail}")
+            if failure.output.strip():
+                tail = failure.output.strip()[-FAILURE_OUTPUT_CHARS:]
+                lines.append("  输出末尾：\n" + "\n".join(f"    {x}" for x in tail.splitlines()))
+        blocked = attempt.report.get("blocked_reason")
+        if blocked:
+            lines.append(f"上一次执行者的受阻原因：{blocked}")
+        lines.append("这次是在一个新的工作区重新开始，上一次写的文件不在这里。")
+        return "\n".join(lines)
+
+    def _plan_section(self, subtask: Subtask) -> str:
+        plan_json = json.dumps(self.plan.model_dump(), ensure_ascii=False, indent=2)
+        return (
+            f"## 完整计划（供理解上下文；你只负责子任务 {subtask.id}）\n"
+            f"```json\n{plan_json}\n```"
+        )
 
     async def _attempt(
         self,

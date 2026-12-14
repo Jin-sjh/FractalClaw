@@ -21,6 +21,7 @@
 | 3.2 | `pytest tests/test_orchestration_executor.py tests/test_factory.py tests/test_agent_loop.py -q` | 先加字段和异常类，9 个失败；实现后 46 passed；ruff 改动文件条数不变，mypy 374 | 执行者请求派生时抛 `ProtocolViolationError` 并发出 `protocol_violation` 事件。`set_workspace` 在不传管理器时不把记忆绑定到工作区，因为执行者的工作区没有记忆目录（原有调用都会传管理器，行为不变）。测试中迭代上限用例的脚本改用成功的 `find_files` 调用，否则会先触发“连续工具错误”退出 |
 | 3.3 | `pytest tests/test_orchestration_planning.py -q` | 先建空类，7 个失败；实现后 9 passed（另加一条：提示词里的示例本身能通过校验）；ruff、mypy 对新文件无错误 | 规划用每次新建的独立引擎（根节点配置加 JSON 模式、根节点的提供方和运行上下文），`llm_call` 标为 planner/strong、节点为根节点。退回时只在本次运行内打开 `iteration_limit_is_failure`，运行后恢复。根工作区的框架目录（`.monitor`、`.harness`、`memory`、`agents`）不列给规划者。提示词中的长行用 `noqa: E501` 豁免 |
 | 3.4 | `pytest tests/test_orchestration_waves.py -q` | 实现前 8 个全部失败；实现后 8 passed（规划测试一并通过，共 17）；ruff、mypy 对新文件无错误 | 尝试工作区放在根工作区的 `.harness/<运行>/<子任务>/<序号>-<级别>/`，便于事后检查，`.harness` 属框架目录，不复制、不列出。为让“下游看到上游产物”可测，本任务一并实现了按完成顺序的聚合和 `task_verified` 事件，3.6 补齐聚合的其余场景测试；修复（3.5）尚未实现，本任务每个子任务只尝试一次。档位模型未设置时发出 `audit` 事件（kind `harness_tier_defaults`）作为说明事件；模型解析失败时运行以失败结束。测试共用构造放在 `tests/v2_helpers.py`，其中 `RoutedProvider` 按任务说明里的标记分派回复，供并发执行者共用 |
+| 3.5 | `pytest tests/test_orchestration_repair.py -q` | 实现前 7 个失败（2 个约束类用例已通过：执行者自称成功但产物缺失判不通过、首次即通过不修复）；实现后 9 passed；编排测试合计 26 passed；ruff、mypy 无错误 | 失败信息含未通过的检查、输出末尾（800 字）和受阻原因；接手附完整计划 JSON。超限时 `BudgetExceeded` 从编排抛出，由根节点的 `run()` 按现有语义转成“超出预算”（3.7 接入后验证）；测试确认超限后不再开始新尝试 |
 
 ## 规格一致性
 
