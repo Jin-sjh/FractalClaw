@@ -96,7 +96,7 @@
   - Verify: `pytest tests/ -q` 通过；默认配置下 `v2` 越界写入被拒绝（`tests/test_enforce_paths.py`）
   - Depends on: 2.5、5.2
 
-- [ ] 4.3 翻转全局记忆的默认位置为用户目录（检查点 CK4c，先向用户确认，并且 5.1 的演练已通过）
+- [x] 4.3 翻转全局记忆的默认位置为用户目录（检查点 CK4c，先向用户确认，并且 5.1 的演练已通过）
   - Files: `src/fractalclaw/memory/location.py`、相关测试
   - Steps: 用户确认后：改常量 → 全量测试
   - Verify: `pytest tests/ -q` 通过；在没有 `global_memory_path` 的默认配置下，首次启动迁移并保留旧目录（`tests/test_memory_migration.py`）
@@ -117,7 +117,7 @@
   - No test needed: 真实模型运行，不是自动化测试
   - Depends on: 2.5
 
-- [ ] 5.3 变更说明与总回归
+- [x] 5.3 变更说明与总回归
   - Files: `.viberigor/changes/m4-secure-defaults/verification.md`、项目规则中与记忆位置有关的描述
   - Steps: 写变更说明（三项默认值变化、回退方法、“命令执行不是沙箱”、迁移后新位置数据在回退时不可见）→ 跑全量回归并对照测试基线
   - Verify: `pytest tests/ -q`；`ruff check .` 不高于 1076；`mypy src/fractalclaw` 不高于 374

@@ -13,8 +13,9 @@ HOME_ENV = "FRACTALCLAW_HOME"
 # 旧的默认位置：<包目录>/content（其下是 memory）
 LEGACY_CONTENT_PATH = Path(__file__).resolve().parent.parent / "content"
 
-# 默认位置是否在用户目录。第 4 组的任务 4.3 翻转为 True，翻转前保持旧位置
-DEFAULT_IN_USER_DIR = False
+# 默认位置是否在用户目录（m4-secure-defaults 起为 True）。
+# 回退：设 global_memory_path 指向旧的包目录 src/fractalclaw/content
+DEFAULT_IN_USER_DIR = True
 
 
 def user_home() -> Path:

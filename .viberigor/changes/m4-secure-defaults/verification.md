@@ -49,3 +49,24 @@
 ## 4.2 翻转 `governance.mode` 为 `enforce`
 
 用户于 2026-12-14 确认（CK4b），依据 5.2 的真实试跑。全量 650 passed, 3 skipped（另加默认配置下越界写入被拒绝的用例）；ruff 1076。只对 v2 执行者生效，legacy 不变。回退：设 `governance.mode: audit`。
+
+## 4.3 翻转全局记忆默认位置
+
+用户于 2026-12-14 确认（CK4c），依据 5.1 的迁移演练。全量 651 passed, 3 skipped（守卫测试通过：套件没有解析到真实用户目录）。在 `FRACTALCLAW_HOME` 指向空临时目录、没有配置 `global_memory_path` 的情况下新建 `GlobalMemoryStore`，位置为 `<HOME>/memory`，真实数据的 7 个文件已复制过去。
+
+## 5.3 总回归与变更说明
+
+全量 `pytest tests/ -q`：651 passed, 3 skipped。`ruff check .` 1076（基线 ≤1076），`mypy src/fractalclaw` 374（基线 ≤374）。
+
+### 变更说明（给使用者）
+
+三项默认值变了：
+1. `security.scrub_subprocess_env: true`：`bash` 启动的子进程不再继承名称含 KEY/TOKEN/SECRET/PASSWORD 的环境变量（两条路径都适用；显式传入的 `env` 不动）。回退：设为 `false`。
+2. `governance.mode: enforce`：`v2` 路径的执行者读写工作区之外的路径会被拒绝；`bash` 按类型授权（`code_write`、`code_modify`、`generic` 为受限，`research` 为关闭）：不经 shell、只允许白名单（默认 `python`）内的程序，工作目录固定为工作区，`cwd` 和 `env` 参数被忽略。`legacy` 路径不变。回退：设为 `audit`。
+3. 全局记忆默认放在 `FRACTALCLAW_HOME`（缺省 `~/.fractalclaw`）下的 `memory`。首次启动把旧位置 `src/fractalclaw/content/memory` 的文件复制过去（先写临时目录、核对后改名；失败则继续用旧位置，下次再试），旧目录保留至少一个版本。回退：把 `global_memory_path` 指向 `src/fractalclaw/content`；回退后读不到迁移之后写入新位置的条目，新位置的数据不删。
+
+**命令执行的“受限”不是沙箱**：白名单内的解释器（`python`）仍可访问任意路径和网络；它只限制程序、工作目录和环境。文件类工具的限制才是路径边界。
+
+### 未覆盖
+- 符号链接逃逸的用例因本机没有权限而跳过（连接点用例已运行）。
+- 真实试跑只有 4 个任务，样本小。
