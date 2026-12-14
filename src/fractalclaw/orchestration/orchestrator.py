@@ -9,12 +9,17 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import re
+import shutil
 import tempfile
-from dataclasses import replace
+import time
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any, Optional, Union
 
+from fractalclaw.agent.base import AgentContext as AgentContextType
 from fractalclaw.agent.harness_config import HarnessConfig
 from fractalclaw.llm.engine import LLMEngine
 from fractalclaw.monitor.events import (
@@ -24,9 +29,10 @@ from fractalclaw.monitor.events import (
     emit_fallback,
 )
 
-from .catalog import TypeCatalog, load_catalog
-from .protocol import Plan, parse_and_validate
-from .providers import ProviderResolver
+from .catalog import GENERIC_TYPE, TypeCatalog, load_catalog
+from .protocol import CommandCheck, ExistsCheck, MatchesCheck, Plan, Subtask, parse_and_validate
+from .providers import ProviderResolver, ProviderResolverError, ResolvedModel
+from .verify import VerificationResult, verify
 
 if TYPE_CHECKING:
     from fractalclaw.agent.base import AgentContext, AgentResult, BaseAgent
@@ -36,6 +42,73 @@ REPO_CONFIGS = Path(__file__).resolve().parents[3] / "configs"
 FRAMEWORK_DIRS = frozenset({".monitor", ".harness", "memory", "agents", "__pycache__"})
 MAX_LISTED_FILES = 200
 PLAN_ATTEMPTS = 2
+CONTRACT_FILE = "CONTRACT.md"
+
+LEVEL_INITIAL = "initial"
+LEVEL_RETRY = "retry"
+LEVEL_ESCALATE = "escalate"
+LEVEL_TAKEOVER = "takeover"
+
+STATUS_PASSED = "passed"
+STATUS_FAILED = "failed"
+STATUS_SKIPPED = "skipped"
+
+AnyCheck = Union[ExistsCheck, MatchesCheck, CommandCheck]
+
+
+@dataclass
+class Attempt:
+    """一个子任务的一次尝试：一个新工作区、一个新执行者。"""
+
+    subtask_id: str
+    number: int
+    level: str
+    type_id: str
+    tier: str
+    model_id: str
+    workspace: Path
+    result: Optional["AgentResult"] = None
+    verification: Optional[VerificationResult] = None
+    report: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def passed(self) -> bool:
+        return self.verification is not None and self.verification.passed
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "number": self.number,
+            "level": self.level,
+            "type": self.type_id,
+            "tier": self.tier,
+            "model": self.model_id,
+            "workspace": str(self.workspace),
+            "passed": self.passed,
+            "report": self.report,
+            "checks": [r.to_dict() for r in self.verification.results]
+            if self.verification
+            else [],
+        }
+
+
+@dataclass
+class SubtaskOutcome:
+    subtask: Subtask
+    status: str = "pending"
+    attempts: list[Attempt] = field(default_factory=list)
+    finished_at: float = 0.0
+
+    @property
+    def passed_attempt(self) -> Optional[Attempt]:
+        return next((a for a in self.attempts if a.passed), None)
+
+    def summary(self) -> dict[str, Any]:
+        return {
+            "id": self.subtask.id,
+            "type": self.subtask.type,
+            "status": self.status,
+            "attempts": [a.summary() for a in self.attempts],
+        }
 
 PLAN_EXAMPLE = {
     "protocol_version": 1,
@@ -121,7 +194,11 @@ class V2Orchestrator:
         config_dir: Optional[Path] = None,
     ) -> None:
         config_dir = config_dir or REPO_CONFIGS
+        self.config_dir = config_dir
         self.agent = agent
+        self._plan: Optional[Plan] = None
+        self.models: dict[str, ResolvedModel] = {}
+        self.outcomes: dict[str, SubtaskOutcome] = {}
         self.harness = harness or agent.config.harness_config or HarnessConfig(protocol="v2")
         self.catalog = catalog or load_catalog(config_dir / "agent_types")
         self.resolver = resolver or ProviderResolver.from_models_file(config_dir / "models.yaml")
@@ -140,7 +217,308 @@ class V2Orchestrator:
         plan = await self.request_plan(context)
         if plan is None:
             return await self._fall_back_to_self_execution(context)
-        raise NotImplementedError("派发尚未实现")
+        self._plan = plan
+        try:
+            self.models = self._resolve_tier_models()
+        except ProviderResolverError as exc:
+            return self._failed_result(f"v2 运行无法开始：{exc}")
+
+        self.outcomes = {s.id: SubtaskOutcome(subtask=s) for s in plan.subtasks}
+        semaphore = asyncio.Semaphore(self.harness.max_parallel)
+        for wave in self.waves(plan):
+            runnable = []
+            for subtask in wave:
+                outcome = self.outcomes[subtask.id]
+                failed_deps = [
+                    d for d in subtask.depends_on if self.outcomes[d].status != STATUS_PASSED
+                ]
+                if failed_deps:
+                    outcome.status = STATUS_SKIPPED
+                    continue
+                runnable.append(outcome)
+            await asyncio.gather(*(self._guarded(semaphore, o, context) for o in runnable))
+            self._aggregate(runnable)
+        return self._final_result()
+
+    @property
+    def plan(self) -> Plan:
+        if self._plan is None:
+            raise RuntimeError("计划尚未通过校验")
+        return self._plan
+
+    # ---------------------------------------------------------------- 派发
+
+    @staticmethod
+    def waves(plan: Plan) -> list[list[Subtask]]:
+        """按依赖分层：没有依赖的在第 0 层，其余在所有上游的下一层。计划已校验无环。"""
+        level: dict[str, int] = {}
+
+        def depth(s: Subtask) -> int:
+            if s.id not in level:
+                level[s.id] = 1 + max((depth(plan.get(d)) for d in s.depends_on), default=-1)
+            return level[s.id]
+
+        for s in plan.subtasks:
+            depth(s)
+        layers: list[list[Subtask]] = [[] for _ in range(max(level.values()) + 1)]
+        for s in plan.subtasks:
+            layers[level[s.id]].append(s)
+        return layers
+
+    def _resolve_tier_models(self) -> dict[str, ResolvedModel]:
+        tiers = self.resolver.tier_models(self.harness, self.root_model)
+        unset = [t for t in ("strong", "small") if not self.harness.models.get(t)]
+        if unset:
+            self._emit(
+                EventType.AUDIT,
+                message="Harness tier models defaulted",
+                metadata={
+                    "kind": "harness_tier_defaults",
+                    "unset_tiers": unset,
+                    "tier_models": tiers,
+                },
+            )
+        return {tier: self.resolver.resolve(model_id) for tier, model_id in tiers.items()}
+
+    async def _guarded(
+        self, semaphore: asyncio.Semaphore, outcome: SubtaskOutcome, context: "AgentContext"
+    ) -> None:
+        async with semaphore:
+            await self._run_subtask(outcome, context)
+        outcome.finished_at = time.monotonic()
+
+    async def _run_subtask(self, outcome: SubtaskOutcome, context: "AgentContext") -> None:
+        subtask = outcome.subtask
+        agent_type = self.catalog.get(subtask.type)
+        attempt = await self._attempt(
+            outcome, LEVEL_INITIAL, agent_type.id, agent_type.tier, context
+        )
+        outcome.status = STATUS_PASSED if attempt.passed else STATUS_FAILED
+
+    async def _attempt(
+        self,
+        outcome: SubtaskOutcome,
+        level: str,
+        type_id: str,
+        tier: str,
+        context: "AgentContext",
+        extra_sections: Optional[list[str]] = None,
+    ) -> Attempt:
+        """一次尝试：新工作区（根工作区快照 + CONTRACT.md）、新执行者，结束后由框架验收。"""
+        self.agent._checkpoint()
+        subtask = outcome.subtask
+        model = self.models[tier]
+        number = len(outcome.attempts) + 1
+        workspace = self._attempt_workspace(subtask.id, number, level)
+        attempt = Attempt(
+            subtask_id=subtask.id,
+            number=number,
+            level=level,
+            type_id=type_id,
+            tier=tier,
+            model_id=model.model_id,
+            workspace=workspace,
+        )
+        outcome.attempts.append(attempt)
+
+        agent_type = self.catalog.get(type_id)
+        if type_id == GENERIC_TYPE:
+            self._emit(
+                EventType.GENERIC_EXECUTOR_USED,
+                message=f"Generic executor for {subtask.id}",
+                metadata={"subtask": subtask.id, "level": level, "model": model.model_id},
+            )
+        brief = self.render_brief(subtask, extra_sections or [])
+        executor = self._factory().create_executor(
+            agent_type, model, workspace, root_config=self.agent.config, tier=tier
+        )
+        self.agent.add_child(executor)
+        run_context = self.agent._run_context
+        executor_context = AgentContextType(
+            task=brief,
+            parent_id=self.agent.id,
+            depth=1,
+            task_id=context.task_id,
+            metadata={
+                "run_context": run_context,
+                "branch_path": f"root/{subtask.id}",
+            },
+        )
+        attempt.result = await executor.run_as_executor(executor_context)
+        self.agent._checkpoint()
+
+        attempt.verification = await verify(self._checks_for(subtask), workspace)
+        attempt.report = self._report(subtask, attempt)
+        self._emit(
+            EventType.TASK_VERIFIED,
+            success=attempt.passed,
+            message=f"Subtask {subtask.id} attempt {number} ({level}): "
+            f"{'passed' if attempt.passed else 'failed'}",
+            metadata={
+                "subtask": subtask.id,
+                "attempt": number,
+                "level": level,
+                "type": type_id,
+                "tier": tier,
+                "model": model.model_id,
+                "passed": attempt.passed,
+                "checks": [r.to_dict() for r in attempt.verification.results],
+                "report_status": attempt.report.get("status"),
+            },
+        )
+        return attempt
+
+    def _checks_for(self, subtask: Subtask) -> list[AnyCheck]:
+        defaults = self.catalog.get(subtask.type).default_checks_for(subtask.outputs)
+        return [*subtask.all_checks(), *defaults]
+
+    def _factory(self) -> Any:
+        factory = getattr(self.agent, "_factory", None)
+        if factory is None:
+            from fractalclaw.agent.factory import AgentFactory
+
+            factory = AgentFactory(config_dir=self.config_dir)
+            self.agent._factory = factory
+        return factory
+
+    def _attempt_workspace(self, subtask_id: str, number: int, level: str) -> Path:
+        run_id = self.agent._run_context.run_id if self.agent._run_context else "run"
+        safe = re.sub(r"[^A-Za-z0-9_.-]", "_", f"{run_id}")
+        safe_id = re.sub(r"[^A-Za-z0-9_.-]", "_", subtask_id)
+        target = self.root_workspace / ".harness" / safe / safe_id / f"{number:02d}-{level}"
+        if target.exists():
+            shutil.rmtree(target)
+        target.mkdir(parents=True)
+        for entry in self.root_workspace.iterdir():
+            if entry.name in FRAMEWORK_DIRS:
+                continue
+            if entry.is_dir():
+                shutil.copytree(entry, target / entry.name)
+            else:
+                shutil.copy2(entry, target / entry.name)
+        contract = self.plan.interface_contract.strip() or "（本计划没有跨子任务的接口约定）"
+        (target / CONTRACT_FILE).write_text(f"# 接口约定\n\n{contract}\n", encoding="utf-8")
+        return target
+
+    def render_brief(self, subtask: Subtask, extra_sections: list[str]) -> str:
+        """任务说明：按子任务字段固定渲染，不调用模型。"""
+        outputs = "\n".join(f"- {p}" for p in subtask.outputs)
+        checks = "\n".join(f"- {c.describe()}" for c in self._checks_for(subtask))
+        contract = self.plan.interface_contract.strip() or "（无）"
+        files = self.workspace_files()
+        listing = "\n".join(f"- {f}" for f in files[:MAX_LISTED_FILES]) or "（空）"
+        sections = [
+            f"# 子任务 {subtask.id}",
+            f"## 目标\n{subtask.goal}",
+            f"## 要产出的文件\n{outputs}",
+            f"## 验收条件（你结束后由框架在工作区执行，全部通过才算完成）\n{checks}",
+            f"## 接口约定（也在工作区的 {CONTRACT_FILE}）\n{contract}",
+            f"## 工作区中已有的文件\n{listing}",
+            *extra_sections,
+        ]
+        return "\n\n".join(sections)
+
+    def _report(self, subtask: Subtask, attempt: Attempt) -> dict[str, Any]:
+        """节点报告：由框架根据终止原因和工作区事实生成，不让执行者写。"""
+        from fractalclaw.agent.base import RUN_STOPPED_STATUSES, TERMINATION_MAX_ITERATIONS
+
+        result = attempt.result
+        assert result is not None
+        termination = result.metadata.get("termination_reason")
+        run_status = result.metadata.get("run_status")
+        if result.success:
+            status, blocked = "completed", None
+        elif run_status in RUN_STOPPED_STATUSES:
+            status, blocked = "stopped", str(run_status)
+        else:
+            status = "blocked"
+            if termination == TERMINATION_MAX_ITERATIONS:
+                blocked = "达到迭代上限"
+            else:
+                blocked = result.error or str(termination or "未知原因")
+        return {
+            "status": status,
+            "termination_reason": termination,
+            "executor_success": result.success,
+            "outputs_present": [
+                p for p in subtask.outputs if (attempt.workspace / p).is_file()
+            ],
+            "conclusion": result.output,
+            "blocked_reason": blocked,
+        }
+
+    # ---------------------------------------------------------------- 聚合与结果
+
+    def _aggregate(self, outcomes: list[SubtaskOutcome]) -> None:
+        """把本波次通过的子任务声明的产物，从通过的那次尝试复制进根工作区。"""
+        copied: dict[str, str] = {}
+        for outcome in sorted(outcomes, key=lambda o: o.finished_at):
+            attempt = outcome.passed_attempt
+            if outcome.status != STATUS_PASSED or attempt is None:
+                continue
+            for path in outcome.subtask.outputs:
+                if path in copied:
+                    self._emit(
+                        EventType.PROTOCOL_VIOLATION,
+                        success=False,
+                        message=f"Same output {path} from {copied[path]} and {outcome.subtask.id}",
+                        metadata={
+                            "violation": "same_wave_output_overlap",
+                            "path": path,
+                            "kept": copied[path],
+                            "dropped": outcome.subtask.id,
+                        },
+                    )
+                    continue
+                source = attempt.workspace / path
+                target = self.root_workspace / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(source, target)
+                copied[path] = outcome.subtask.id
+
+    def _final_result(self) -> "AgentResult":
+        from fractalclaw.agent.base import AgentResult
+
+        outcomes = list(self.outcomes.values())
+        failed = [o.subtask.id for o in outcomes if o.status == STATUS_FAILED]
+        skipped = [o.subtask.id for o in outcomes if o.status == STATUS_SKIPPED]
+        conclusions = []
+        for o in outcomes:
+            attempt = o.passed_attempt or (o.attempts[-1] if o.attempts else None)
+            conclusion = attempt.report.get("conclusion") if attempt else None
+            conclusions.append(f"[{o.subtask.id}] {o.status}: {conclusion or ''}".rstrip())
+        error = None
+        if failed or skipped:
+            parts = []
+            if failed:
+                parts.append(f"未通过验收的子任务：{', '.join(failed)}")
+            if skipped:
+                parts.append(f"因上游失败而跳过的子任务：{', '.join(skipped)}")
+            error = "；".join(parts)
+        return AgentResult(
+            success=not failed and not skipped,
+            output="\n".join(conclusions),
+            iterations=sum(len(o.attempts) for o in outcomes),
+            error=error,
+            metadata={
+                "execution_mode": "v2",
+                "termination_reason": "v2_plan_finished",
+                "v2": {
+                    "subtasks": [o.summary() for o in outcomes],
+                    "interface_contract": self.plan.interface_contract,
+                },
+            },
+        )
+
+    def _failed_result(self, error: str) -> "AgentResult":
+        from fractalclaw.agent.base import AgentResult
+
+        return AgentResult(
+            success=False,
+            output="",
+            error=error,
+            metadata={"execution_mode": "v2", "termination_reason": "v2_config_error"},
+        )
 
     # ---------------------------------------------------------------- 规划
 

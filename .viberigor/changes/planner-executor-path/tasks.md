@@ -81,7 +81,7 @@
   - Verify: `pytest tests/test_orchestration_planning.py -q` 通过
   - Depends on: 2.1、2.3、3.1
 
-- [ ] 3.4 波次、工作区与派发
+- [x] 3.4 波次、工作区与派发
   - Files: `src/fractalclaw/orchestration/orchestrator.py`、`tests/test_orchestration_waves.py`
   - Steps: 先写测试：按依赖分层，下游的工作区里有上游已通过的产物；`max_parallel=1` 时同层两个执行者不同时运行（用带延时的脚本化提供方记录时间区间）；每次尝试的工作区含根工作区全部文件（不含 `.monitor/`）和 `CONTRACT.md`；任务说明含目标、产物路径、验收条件原文和接口约定，派发时无额外模型调用；上游最终失败时下游不派发并标为跳过；节点报告的状态反映终止原因 → 实现 → 跑测试
   - Verify: `pytest tests/test_orchestration_waves.py -q` 通过
