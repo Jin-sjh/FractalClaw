@@ -2053,6 +2053,15 @@ class BaseAgent(Agent):
             if self.config.system_prompt:
                 self.set_system_prompt(self.config.system_prompt)
 
+            harness = self.config.harness_config
+            if harness is not None and harness.is_v2 and context.parent_id is None:
+                # v2 路径：强模型规划、执行者执行；延迟导入，legacy 路径不加载 orchestration
+                from fractalclaw.orchestration.orchestrator import V2Orchestrator
+
+                result = await V2Orchestrator(self).run(context)
+                await self._memory.end_session(result.output[:200] if result.output else None)
+                return result
+
             if self.config.workflow:
                 result = await self._run_workflow(context, tool_history)
                 await self._memory.end_session(result.output[:200] if result.output else None)

@@ -23,6 +23,7 @@
 | 3.4 | `pytest tests/test_orchestration_waves.py -q` | 实现前 8 个全部失败；实现后 8 passed（规划测试一并通过，共 17）；ruff、mypy 对新文件无错误 | 尝试工作区放在根工作区的 `.harness/<运行>/<子任务>/<序号>-<级别>/`，便于事后检查，`.harness` 属框架目录，不复制、不列出。为让“下游看到上游产物”可测，本任务一并实现了按完成顺序的聚合和 `task_verified` 事件，3.6 补齐聚合的其余场景测试；修复（3.5）尚未实现，本任务每个子任务只尝试一次。档位模型未设置时发出 `audit` 事件（kind `harness_tier_defaults`）作为说明事件；模型解析失败时运行以失败结束。测试共用构造放在 `tests/v2_helpers.py`，其中 `RoutedProvider` 按任务说明里的标记分派回复，供并发执行者共用 |
 | 3.5 | `pytest tests/test_orchestration_repair.py -q` | 实现前 7 个失败（2 个约束类用例已通过：执行者自称成功但产物缺失判不通过、首次即通过不修复）；实现后 9 passed；编排测试合计 26 passed；ruff、mypy 无错误 | 失败信息含未通过的检查、输出末尾（800 字）和受阻原因；接手附完整计划 JSON。超限时 `BudgetExceeded` 从编排抛出，由根节点的 `run()` 按现有语义转成“超出预算”（3.7 接入后验证）；测试确认超限后不再开始新尝试 |
 | 3.6 | `pytest tests/test_orchestration_aggregation.py -q` | 8 passed；ruff 无错误 | 聚合与运行结果的代码已在 3.4 随派发一并实现（见 3.4 说明），本任务的测试写在实现之后，属于对已有行为的确认，未经历“先失败”。覆盖：未声明文件不合并、未通过不合并、取通过的那次（升级版本）、下游覆盖上游、同波次同路径保留先完成者并发出违规事件（直接调用 `_aggregate` 构造，绕过校验）、结果的成功与错误文本、`_aggregate_child_outputs` 未被调用 |
+| 3.7 | `pytest tests/test_orchestration_e2e.py -q`；`pytest tests/ -q` | 接入前 2 个失败（v2 根节点、超预算），3 个约束类用例已通过（legacy 与未设置一致且不碰 v2、子节点不分流、导入 base 不加载 orchestration）；接入后 5 passed；全量 515 passed | 分流点在 `_run_loop` 初始化记忆、设置系统提示之后，`workflow` 判断之前，只对 `parent_id` 为空的根节点。端到端用例中规划、通用执行者发往强模型提供方，`code_write` 执行者发往小模型提供方，`llm_call` 的（角色、档位、模型）恰为三种组合；超预算时根节点结果为 `budget_exceeded`。legacy 用例比较的是“未设置”与“legacy”两次运行的调用序列和事件类型，不是与改动前的代码比较 |
 
 ## 规格一致性
 

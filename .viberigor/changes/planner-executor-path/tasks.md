@@ -99,7 +99,7 @@
   - Verify: `pytest tests/test_orchestration_aggregation.py -q` 通过
   - Depends on: 3.5
 
-- [ ] 3.7 根节点分流到 v2 路径
+- [x] 3.7 根节点分流到 v2 路径
   - Files: `src/fractalclaw/agent/base.py`（`_run_loop` 开头，函数内延迟导入）、`tests/test_orchestration_e2e.py`
   - Steps: 先写测试：`harness.protocol: v2` 的根节点经 `run()` 走 `V2Orchestrator`，两个子任务分属 `code_write`（小档位）和 `generic`（强档位），规划与执行者请求分别发往两个脚本化提供方，`llm_call` 的模型标识与档位一致，`generic_executor_used` 事件一条；同一任务在 `legacy` 下的调用序列和事件类型与改动前一致；子节点（`parent_id` 不为空）不分流；`import fractalclaw.agent.base` 不导入 `orchestration` → 实现 → 跑测试
   - Verify: `pytest tests/test_orchestration_e2e.py -q` 通过；`pytest tests/ -q` 全部通过
