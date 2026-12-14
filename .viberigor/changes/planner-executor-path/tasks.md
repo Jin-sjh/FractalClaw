@@ -4,7 +4,7 @@
 
 ## 1. 开关与 I-007（检查点 CK1）
 
-- [ ] 1.1 脚本化提供方记录每次调用的配置
+- [x] 1.1 脚本化提供方记录每次调用的配置
   - Files: `tests/fakes.py`、`tests/test_fakes.py`
   - Steps: 先在 `tests/test_fakes.py` 写失败的测试：调用后能读到每次调用的 `LLMConfig`（含 `response_format`、`model`）→ 在 `ScriptedProvider` 增加 `configs_seen` 列表，`complete` 和 `stream` 都记录 → 跑测试
   - Verify: `pytest tests/test_fakes.py -q` 通过；`pytest tests/ -q` 仍为 381 passed 以上

@@ -75,13 +75,21 @@ class ScriptedProvider(LLMProvider):
         self.delay = delay
         self.calls: list[list[Message]] = []
         self.tools_seen: list[Optional[list[dict[str, Any]]]] = []
+        self.configs_seen: list[LLMConfig] = []
 
     @property
     def call_count(self) -> int:
         return len(self.calls)
 
-    def _next(self, messages: list[Message], tools: Optional[list[dict[str, Any]]]) -> LLMResponse:
+    def _next(
+        self,
+        messages: list[Message],
+        tools: Optional[list[dict[str, Any]]],
+        config: Optional[LLMConfig] = None,
+    ) -> LLMResponse:
         self.calls.append(copy.deepcopy(list(messages)))
+        if config is not None:
+            self.configs_seen.append(copy.deepcopy(config))
         self.tools_seen.append(tools)
         if not self.script:
             raise ScriptExhausted(f"脚本已用完，这是第 {len(self.calls)} 次调用")
@@ -98,7 +106,7 @@ class ScriptedProvider(LLMProvider):
     ) -> LLMResponse:
         if self.delay:
             await asyncio.sleep(self.delay)
-        return self._next(messages, tools)
+        return self._next(messages, tools, config)
 
     async def stream(
         self,
@@ -108,7 +116,7 @@ class ScriptedProvider(LLMProvider):
     ) -> AsyncIterator[str]:
         if self.delay:
             await asyncio.sleep(self.delay)
-        response = self._next(messages, tools)
+        response = self._next(messages, tools, config)
         yield response.content
 
 

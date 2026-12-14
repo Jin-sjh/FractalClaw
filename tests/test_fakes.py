@@ -52,3 +52,19 @@ async def test_fake_tool_can_raise():
 
     assert call.status == ToolStatus.FAILED
     assert "kaboom" in call.error
+
+
+async def test_scripted_provider_records_config_per_call():
+    provider = ScriptedProvider([text("a"), text("b")])
+    plain = LLMEngine(LLMConfig(model="m1", stream=False), provider=provider)
+    json_mode = LLMEngine(
+        LLMConfig(model="m2", stream=True, response_format={"type": "json_object"}),
+        provider=provider,
+    )
+
+    await plain.chat("one")
+    await json_mode.chat("two")
+
+    assert [c.model for c in provider.configs_seen] == ["m1", "m2"]
+    assert provider.configs_seen[0].response_format is None
+    assert provider.configs_seen[1].response_format == {"type": "json_object"}
