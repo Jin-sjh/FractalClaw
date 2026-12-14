@@ -71,6 +71,7 @@ Claude Code 按路径自动加载下表的规则入口（`.claude/rules/`）。�
 | 适用路径 | 规则正文 | 加载方式 |
 |---|---|---|
 | `src/fractalclaw/agent/**` | `.viberigor/rules/scopes/agent.md` | `.claude/rules/agent.md` 自动加载 |
+| `src/fractalclaw/tools/**` | `.viberigor/rules/scopes/tools.md` | `.claude/rules/tools.md` 自动加载 |
 | `src/fractalclaw/llm/**` | `.viberigor/rules/scopes/llm.md` | `.claude/rules/llm.md` 自动加载 |
 | `cyberpunk-portfolio/**` | `.viberigor/rules/scopes/cyberpunk-portfolio.md` | `.claude/rules/cyberpunk-portfolio.md` 自动加载 |
 
@@ -104,6 +105,7 @@ Claude Code 按路径自动加载下表的规则入口（`.claude/rules/`）。�
 - API 凭据放在 `.env`（格式见 `.env.example`），`.env` 已被 `.gitignore` 忽略，不得提交或写入文档。
 - 运行时生成的 `configs/agents/*.yaml` 已被忽略，不得提交。
 - 推送、开 PR、合并、部署、改线上数据：每次都要发起人在当前会话里明确同意。
+- 修改安全相关的默认值（强制模式、清除密钥、存储位置等）：先加配置键并保持旧默认值，用测试显式验证新行为；再逐项翻转默认值，每项翻转前向发起人确认并记入执行记录，翻转用独立提交，保留设回旧值的回退方法。来源：`m4-secure-defaults` 的 `knowledge.md`。
 
 ## 审查
 

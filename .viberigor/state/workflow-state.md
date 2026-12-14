@@ -255,3 +255,4 @@
 | S6-8 | 4–5 实施与验证 | 任务 4.3、5.3 | 完成：用户于 2026-12-14 确认 4.3 | 15 个任务全部完成；下一步阶段 5 审查（独立评审、规格核对）、阶段 6 沉淀与归档；提交均未推送 |
 | S6-9 | 5 审查 | 独立评审与修复 | 完成 | 2 条 must-fix、3 条 should-fix 已修复并加测试；656 passed；下一步阶段 6：沉淀规则、同步规格、归档 |
 | S6-10 | 6 沉淀与归档 | knowledge.md、规格同步、归档 | 完成 | 规格同步：access-control（新增 5、修改 3）、agent-type-catalog（新增 1）、memory-storage（新建）；归档到 `.viberigor/changes/archive/2026-12-14-m4-secure-defaults/`。两条建议规则（新建 `scopes/tools.md`；安全默认值翻转流程）等用户审核，尚未写入。提交均未推送 |
+| S6-11 | 6 沉淀 | 写入两条规则 | 完成：用户于 2026-12-14 确认 | 新建 `scopes/tools.md` 与 `.claude/rules/tools.md`，目录索引加一行；`project.md` 安全与授权加一条默认值翻转流程 |
