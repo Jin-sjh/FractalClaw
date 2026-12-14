@@ -269,6 +269,7 @@ def execute_task(
     async def run_task():
         from fractalclaw.entry.main import FractalClawApp
         app_instance = FractalClawApp()
+        app_instance.auto_confirm = True  # 单次命令不等待人工确认
         await app_instance.initialize()
         result = await app_instance.process_user_input(instruction)
         return result

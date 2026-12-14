@@ -57,7 +57,7 @@
 
 ## I-005 `fractal task` 在没有 Windows 控制台的环境中崩溃，且需要人工确认意图
 
-- 状态：待修复（用户 2026-12-14 决定另立任务，暂不提交到跟踪系统）
+- 状态：已修复（执行段 5 之后的 L1 任务）
 - 严重程度：中
 - 发现于：2026-12-11，执行段 4（任务 10.1），提交 705e1e3
 - 位置：src/fractalclaw/entry/main.py:125（`cprint` 用 prompt_toolkit 的 `print_formatted_text`），main.py:618 起（`_confirm_intent`）
@@ -67,6 +67,7 @@
 - 影响：单任务命令不能用于自动化；10.1 改用实验命令（`python -m experiments.baseline`，一条任务、A 组）完成端到端运行。
 - 范围外的原因：早于本任务；本任务只跑实验，不改业务代码。
 - 补充：2026-12-14 用户决定另立任务修复：无控制台时 `cprint` 退回普通打印，并增加跳过意图确认的选项。
+- 修复：2026-12-14，`cprint` 在 prompt_toolkit 输出出错时退回去掉颜色码的普通打印；`FractalClawApp.auto_confirm`（默认 False）为 True 时 `_confirm_intent`、`_confirm_execution` 直接确认，`fractal task` 把它打开。新增 `tests/test_entry_noninteractive.py`（6 个，修复前全部失败、修复后通过）；输出重定向到文件时 `cprint` 实测正常。没有用真实模型跑 `fractal task`，交互式 `fractal run` 行为不变。
 
 ## I-006 自己执行多步计划时，迭代次数用完后下一步的工具调用不执行，留在历史里导致提供方拒绝请求
 

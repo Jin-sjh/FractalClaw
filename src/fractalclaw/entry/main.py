@@ -121,8 +121,15 @@ def print_banner():
     type_line(tip, delay=0.004)
 
 
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
+
+
 def cprint(text="", end="\n"):
-    print_formatted_text(ANSI(str(text)), end=end)
+    try:
+        print_formatted_text(ANSI(str(text)), end=end)
+    except Exception:
+        # 没有控制台（例如 Git Bash、重定向到文件）时 prompt_toolkit 会抛错，退回普通打印
+        print(_ANSI_ESCAPE.sub("", str(text)), end=end)
 
 
 @dataclass
@@ -152,6 +159,9 @@ class SpinnerState:
 
 class FractalClawApp:
     """FractalClaw 主应用类"""
+
+    # 为 True 时不等待人工确认（`fractal task` 等无人值守场景）
+    auto_confirm: bool = False
 
     def __init__(self, config_path: Optional[Path] = None):
         self.config_path = config_path or self._get_default_config_path()
@@ -552,6 +562,8 @@ class FractalClawApp:
         cprint()
 
     async def _confirm_execution(self) -> bool:
+        if self.auto_confirm:
+            return True
         cprint(f"  \033[38;5;51m是否开始执行？\033[0m")
         cprint(f"  \033[38;5;242m  [Y] 开始执行  [n] 取消任务\033[0m")
 
@@ -579,6 +591,8 @@ class FractalClawApp:
         Returns:
             tuple[bool, Optional[str]]: (是否确认, 补充说明)
         """
+        if self.auto_confirm:
+            return True, None
         cprint(f"  \033[38;5;51m是否正确理解了您的意图？\033[0m")
         cprint(f"  \033[38;5;242m  [Y] 确认  [n] 重新理解  [输入补充说明]\033[0m")
         
