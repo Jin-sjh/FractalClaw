@@ -213,11 +213,18 @@ class AgentConfig:
     harness_config: Optional[HarnessConfig] = None
     # 打开时，因达到迭代上限而结束的自己执行不算成功（I-007）；v2 路径的节点打开
     iteration_limit_is_failure: bool = False
+    # v2 路径：节点角色（None 或 executor）与模型档位（strong、small）
+    harness_role: Optional[str] = None
+    harness_tier: Optional[str] = None
 
     def get_profile(self) -> AgentProfile:
         if self.profile is not None:
             return self.profile
         return AgentProfile.from_role(self.role)
+
+
+class ProtocolViolationError(RuntimeError):
+    """v2 路径的协议违规，例如执行者请求派生子节点。"""
 
 
 @dataclass
@@ -388,11 +395,16 @@ class Agent(ABC):
         """获取Agent的工作空间路径"""
         return self._workspace_path
 
-    def set_workspace(self, path: Path, manager: "AgentWorkspaceManager") -> None:
-        """设置Agent的工作空间"""
+    def set_workspace(self, path: Path, manager: Optional["AgentWorkspaceManager"]) -> None:
+        """设置Agent的工作空间。
+
+        manager 为 None 时（v2 执行者）只设置工具的工作目录和提示，不把记忆绑定到工作区：
+        执行者的工作区只放任务文件和产物，没有工作区管理器建立的记忆目录。
+        """
         self._workspace_path = path
         self._workspace_manager = manager
-        self._memory.bind_agent(self._id, self.config.name, path)
+        if manager is not None:
+            self._memory.bind_agent(self._id, self.config.name, path)
         self._tools._workspace_path = str(path)
 
         workspace_hint = (
@@ -506,6 +518,21 @@ class Agent(ABC):
         depth: int,
     ) -> "Agent":
         """根据需求动态创建子Agent"""
+        if self.config.harness_role == "executor":
+            # 执行者没有派生用的工具、也不经过规划，正常运行走不到这里；防的是以后的改动绕过这两条
+            emit_agent_event(
+                EventType.PROTOCOL_VIOLATION,
+                self,
+                task_id=self._trace_task_id(),
+                success=False,
+                message="Executor attempted to spawn a sub-agent",
+                metadata={
+                    "violation": "executor_spawn",
+                    "requirement_agent_type": requirement.agent_type,
+                    "requirement_task": requirement.task_description[:200],
+                },
+            )
+            raise ProtocolViolationError("执行者不能派生子节点")
         if self._factory and self._workspace_manager and self._workspace_path:
             artifacts = await self._factory.create_runtime_child(self, requirement, depth)
             child = artifacts.agent
@@ -1957,6 +1984,35 @@ class BaseAgent(Agent):
             self._emit_node_finished(result)
             return result
         result.metadata["run_status"] = RUN_STATUS_COMPLETED if result.success else RUN_STATUS_FAILED
+        self._emit_node_finished(result)
+        return result
+
+    async def run_as_executor(self, context: AgentContext) -> AgentResult:
+        """v2 执行者的单步运行：任务说明（`context.task`）作为唯一一步交给 `_execute_self`。
+
+        不规划、不评估、不反思、不重规划：是否完成由框架验收判定，失败由编排修复。
+        """
+        run_context = self._attach_run_context(context)
+        self._iteration = 0
+        try:
+            await self._memory.initialize()
+            await self._memory.start_session()
+            if self.config.system_prompt:
+                self.set_system_prompt(self.config.system_prompt)
+            result = await self._execute_self(PlanResult(), context, [])
+            await self._memory.end_session(result.output[:200] if result.output else None)
+            if run_context.cancel_token.is_cancelled():
+                run_context.check()
+        except RunStopped as stop:
+            try:
+                await self._memory.end_session(f"Stopped: {str(stop)[:200]}")
+            except Exception:
+                pass
+            result = self._stopped_result(stop)
+            self._emit_node_finished(result)
+            return result
+        status = RUN_STATUS_COMPLETED if result.success else RUN_STATUS_FAILED
+        result.metadata["run_status"] = status
         self._emit_node_finished(result)
         return result
 

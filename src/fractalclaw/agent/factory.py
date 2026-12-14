@@ -146,6 +146,48 @@ class AgentFactory:
         agent = BaseAgent(normalized_config)
         return self._configure_agent(agent, tool_defs, cache_key=cache_key)
 
+    def create_executor(
+        self,
+        agent_type: Any,
+        model: Any,
+        workspace: Path,
+        *,
+        root_config: AgentConfig,
+        tier: str,
+    ) -> BaseAgent:
+        """按类型定义构造 v2 执行者。
+
+        不调用配置生成、不经模型选择：系统提示是类型模板，工具只有类型声明的工具，
+        模型和提供方由调用方解析好传入（`orchestration.providers.ResolvedModel`）。
+        """
+        from dataclasses import replace
+
+        base_llm = root_config.llm_config or self._build_llm_config({})
+        plan_config = replace(root_config.plan_config or self._build_plan_config(), max_depth=0)
+        config = AgentConfig(
+            name=f"executor-{agent_type.id}",
+            description=agent_type.description,
+            role=AgentRole.WORKER,
+            llm_config=replace(base_llm, model=model.api_model, response_format=None),
+            memory_config=root_config.memory_config or self._build_memory_config(),
+            tool_config=root_config.tool_config or self._build_tool_config(),
+            plan_config=plan_config,
+            max_iterations=agent_type.max_iterations,
+            enable_planning=False,
+            enable_reflection=False,
+            system_prompt=agent_type.prompt_template,
+            harness_config=root_config.harness_config or self._build_harness_config(),
+            iteration_limit_is_failure=True,
+            harness_role="executor",
+            harness_tier=tier,
+        )
+        agent = BaseAgent(config)
+        self._configure_agent(agent, [{"name": name} for name in agent_type.tools])
+        agent.llm.set_provider(model.provider)
+        agent.llm.set_harness_labels(role="executor", tier=tier)
+        agent.set_workspace(Path(workspace), None)
+        return agent
+
     def _build_agent(
         self,
         data: AgentConfigData,

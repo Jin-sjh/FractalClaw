@@ -69,7 +69,7 @@
   - Verify: `pytest tests/test_trace.py tests/test_monitor_events_characterization.py tests/test_fallback_events.py -q` 通过
   - Depends on: 2.5
 
-- [ ] 3.2 执行者的构造、运行与禁止派生
+- [x] 3.2 执行者的构造、运行与禁止派生
   - Files: `src/fractalclaw/agent/base.py`（`AgentConfig` 加 `harness_role`、`harness_tier`；新增 `run_as_executor`；`_create_subagent` 检查）、`src/fractalclaw/agent/factory.py`（`create_executor`）、`tests/test_orchestration_executor.py`
   - Steps: 先写测试：`create_executor` 生成的节点发给模型的工具定义恰好是类型声明的工具；构造过程没有配置生成的模型调用；`run_as_executor` 只调用 `_execute_self` 一步，脚本只给执行所需的回复即可跑完（没有评估、反思调用），第一条用户消息为任务说明；执行者用完迭代次数时结果不是成功；对执行者直接调用 `_create_subagent` 时不产生子节点、返回错误、发出 `protocol_violation` 事件；`workspace_manager`、`scheduler` 为 `None` 时不报错 → 实现 → 跑测试
   - Verify: `pytest tests/test_orchestration_executor.py tests/test_factory.py tests/test_agent_loop.py -q` 通过
