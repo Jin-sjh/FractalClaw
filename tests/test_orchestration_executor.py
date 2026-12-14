@@ -171,3 +171,42 @@ class TestNoSpawning:
         ]
         assert len(violations) == 1
         assert violations[0].agent_id == executor.id
+
+
+class TestExecutorAuthorization:
+    def test_authorization_from_type_and_resolved_workspace(self, tmp_path):
+        executor, _ = make_executor([], tmp_path, type_id="code_write")
+        auth = executor.tools.authorization
+        resolved = str((tmp_path / "ws").resolve())
+        assert auth.readable == (resolved,) and auth.writable == (resolved,)
+        assert auth.command_level == "restricted"
+        assert auth.command_allowlist == ("python",)
+        assert auth.mode == "audit"  # 默认值在第 4 组之前保持旧值
+
+    def test_research_is_closed(self, tmp_path):
+        executor, _ = make_executor([], tmp_path, type_id="research")
+        assert executor.tools.authorization.command_level == "closed"
+
+    def test_mode_follows_settings(self, tmp_path):
+        config_dir = tmp_path / "cfg"
+        config_dir.mkdir()
+        (config_dir / "settings.yaml").write_text("governance:\n  mode: enforce\n", encoding="utf-8")
+        factory = AgentFactory(config_dir=config_dir)
+        executor, _ = make_executor([], tmp_path, type_id="research", factory=factory)
+        assert executor.tools.authorization.mode == "enforce"
+
+    def test_non_executor_agents_have_no_authorization(self):
+        agent = AgentFactory(config_dir=REPO_CONFIGS).create_from_config(
+            AgentConfig(name="Root", llm_config=LLMConfig(model="m", stream=False))
+        )
+        assert agent.tools.authorization is None
+
+    def test_scrub_flag_follows_settings(self, tmp_path):
+        config_dir = tmp_path / "cfg"
+        config_dir.mkdir()
+        (config_dir / "settings.yaml").write_text(
+            "security:\n  scrub_subprocess_env: true\n", encoding="utf-8"
+        )
+        factory = AgentFactory(config_dir=config_dir)
+        executor, _ = make_executor([], tmp_path, type_id="research", factory=factory)
+        assert executor.tools.scrub_env is True

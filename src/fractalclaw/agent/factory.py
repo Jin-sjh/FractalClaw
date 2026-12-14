@@ -14,7 +14,7 @@ from fractalclaw.memory import MemoryConfig
 from fractalclaw.plan import PlanConfig
 from fractalclaw.tools import ToolConfig
 from fractalclaw.agent.harness_config import HarnessConfig
-from fractalclaw.common.governance import GovernanceConfig, SecurityConfig
+from fractalclaw.common.governance import Authorization, GovernanceConfig, SecurityConfig
 from fractalclaw.tools.base import BaseTool
 from fractalclaw.tools.builtin import get_builtin_tools
 from fractalclaw.monitor.events import FALLBACK_UNKNOWN_TOOL_SKIPPED, emit_fallback
@@ -196,6 +196,17 @@ class AgentFactory:
         agent.llm.set_provider(model.provider)
         agent.llm.set_harness_labels(role="executor", tier=tier)
         agent.set_workspace(Path(workspace), None)
+        # 授权在 set_workspace 之后用解析过的工作区构造；类型声明命令执行级别和白名单
+        resolved = str(Path(workspace).resolve())
+        agent.tools.set_authorization(
+            Authorization(
+                mode=self._build_governance_config().mode,
+                readable=(resolved,),
+                writable=(resolved,),
+                command_level=agent_type.command_level,
+                command_allowlist=agent_type.command_allowlist,
+            )
+        )
         return agent
 
     def _build_agent(
