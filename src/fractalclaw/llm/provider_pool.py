@@ -45,7 +45,7 @@ PROVIDER_CONFIG: dict[str, dict[str, Optional[str]]] = {
     "ollama": {
         "api_key_env": None,
         "base_url_env": "OLLAMA_BASE_URL",
-        "default_base_url": "http://localhost:11434",
+        "default_base_url": "http://localhost:11434/v1",
     },
     "other": {
         "api_key_env": "OPENAI_API_KEY",

@@ -57,7 +57,7 @@
 
 ## I-005 `fractal task` 在没有 Windows 控制台的环境中崩溃，且需要人工确认意图
 
-- 状态：待提交
+- 状态：待修复（用户 2026-12-14 决定另立任务，暂不提交到跟踪系统）
 - 严重程度：中
 - 发现于：2026-12-11，执行段 4（任务 10.1），提交 705e1e3
 - 位置：src/fractalclaw/entry/main.py:125（`cprint` 用 prompt_toolkit 的 `print_formatted_text`），main.py:618 起（`_confirm_intent`）
@@ -66,6 +66,7 @@
 - 复现：Git Bash 中执行 `fractal task "创建 calc 包"`，输出重定向到文件。已运行验证（2026-12-11）。
 - 影响：单任务命令不能用于自动化；10.1 改用实验命令（`python -m experiments.baseline`，一条任务、A 组）完成端到端运行。
 - 范围外的原因：早于本任务；本任务只跑实验，不改业务代码。
+- 补充：2026-12-14 用户决定另立任务修复：无控制台时 `cprint` 退回普通打印，并增加跳过意图确认的选项。
 
 ## I-006 自己执行多步计划时，迭代次数用完后下一步的工具调用不执行，留在历史里导致提供方拒绝请求
 
@@ -83,7 +84,7 @@
 
 ## I-007 节点用完迭代次数时仍报告成功，未完成的产物被当作完成
 
-- 状态：待处理
+- 状态：v2 路径已修复（planner-executor-path，iteration_limit_is_failure）；legacy 路径保持旧行为（用户 2026-12-14 决定暂缓）
 - 严重程度：中
 - 发现于：2026-12-12，执行段 4（任务集 v2 基线，L 组），提交 ff83859
 - 位置：src/fractalclaw/agent/base.py `_execute_self` 末尾（`success=not has_failed_tools and loop_error is None`；`_LOOP_STOP_ERRORS` 不含 `max_iterations`）
@@ -92,10 +93,11 @@
 - 影响：父节点和运行结果会把半成品当作完成；配合 `max_iterations` 默认 10、且在计划各步之间共用，较难的任务容易被截断。
 - 范围外的原因：早于本任务；I-006 修复后，原来以 400 失败的情况会改为走到这里。
 - 补充：是否把 `max_iterations` 视为失败会影响现有行为（`TestMainLoop::test_max_iterations` 只断言终止原因），需要用户决定。
+- 补充：2026-12-14 v2 路径的执行者用完迭代次数时返回失败（`HarnessConfig` 打开 `iteration_limit_is_failure`，测试 `tests/test_agent_loop.py` 和 `test_orchestration_executor.py::test_iteration_limit_is_failure`）。`legacy` 路径按用户决定不变，`TestMainLoop::test_max_iterations` 的行为保留。
 
 ## I-008 Ollama 提供方的默认地址缺少 /v1，按默认配置无法调用
 
-- 状态：待处理
+- 状态：已修复（执行段 5 之后的 L1 任务）
 - 严重程度：低
 - 发现于：2026-12-12，执行段 4（CP1 换本机小模型），提交 24fd1f7
 - 位置：src/fractalclaw/llm/provider_pool.py `PROVIDER_CONFIG["ollama"]["default_base_url"]`；`.env.example` 第 79 行
@@ -103,3 +105,4 @@
 - 预期：默认地址为 `http://localhost:11434/v1`，`.env.example` 同步。
 - 影响：不设 `OLLAMA_BASE_URL`、或按示例照抄时，本机模型调用失败。
 - 范围外的原因：早于本任务；本任务在 `.env` 中设 `OLLAMA_BASE_URL=http://localhost:11434/v1` 绕过，不改代码。
+- 补充：2026-12-14 默认地址和 `.env.example` 改为带 `/v1`；新增 `tests/test_provider_pool_defaults.py`（修复前失败、修复后通过）。`models.yaml` 里 `api_config.base_url` 不被 `ProviderPool` 使用这一点没有改。
