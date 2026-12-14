@@ -31,7 +31,7 @@ def executable_name(argv0: str) -> str:
 _PYTHON_NAMES = ("python", "python3")
 
 
-class CommandDenied(Exception):
+class CommandDeniedError(Exception):
     """命令不符合受限执行的规则。"""
 
 
@@ -46,19 +46,20 @@ def resolve_restricted(
     规则：不经 shell；第一个参数不含路径分隔符；名字（去掉 .exe 等后缀）在白名单内；
     python、python3 换成当前解释器（Windows 会先在当前目录找裸的 python，工作区里放一个
     python.exe 就会被执行）；其余名字在去掉工作区的 PATH 上解析，解析结果在工作区内也拒绝。
-    不满足时抛 CommandDenied，信息给模型看。
+    不满足时抛 CommandDeniedError，信息给模型看。
     """
     try:
         argv = split_command(command)
     except ValueError as exc:
-        raise CommandDenied(f"命令无法解析：{exc}") from exc
+        raise CommandDeniedError(f"命令无法解析：{exc}") from exc
     first = argv[0]
     if "/" in first or "\\" in first:
-        raise CommandDenied(f"不允许带路径的程序名：{first}")
+        raise CommandDeniedError(f"不允许带路径的程序名：{first}")
     name = executable_name(first)
     allowed = {item.lower() for item in allowlist}
     if name not in allowed:
-        raise CommandDenied(f"程序 {name} 不在允许的列表内（允许：{', '.join(sorted(allowed))}）")
+        listed = ", ".join(sorted(allowed))
+        raise CommandDeniedError(f"程序 {name} 不在允许的列表内（允许：{listed}）")
 
     if name in _PYTHON_NAMES:
         return [sys.executable, *argv[1:]]
@@ -76,9 +77,9 @@ def resolve_restricted(
         kept.append(entry)
     found = shutil.which(name, path=os.pathsep.join(kept))
     if found is None:
-        raise CommandDenied(f"找不到程序 {name}")
+        raise CommandDeniedError(f"找不到程序 {name}")
     if workspace_resolved is not None:
         found_path = Path(found).resolve()
         if workspace_resolved in found_path.parents:
-            raise CommandDenied(f"程序 {name} 解析到了工作区内，已拒绝")
+            raise CommandDeniedError(f"程序 {name} 解析到了工作区内，已拒绝")
     return [found, *argv[1:]]

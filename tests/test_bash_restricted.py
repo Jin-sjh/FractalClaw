@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from fractalclaw.common.commands import CommandDenied, resolve_restricted
+from fractalclaw.common.commands import CommandDeniedError, resolve_restricted
 from fractalclaw.common.governance import Authorization
 from fractalclaw.tools.builtin import BashTool
 from fractalclaw.tools.manager import ToolConfig, ToolManager, ToolStatus
@@ -41,23 +41,23 @@ class TestResolve:
         assert argv == [sys.executable, "x.py"]
 
     def test_not_in_allowlist(self, ws):
-        with pytest.raises(CommandDenied):
+        with pytest.raises(CommandDeniedError):
             resolve_restricted("curl http://example.com", ["python"], str(ws))
 
     @pytest.mark.parametrize("cmd", ["./python x.py", "sub/python x.py", "C:\\x\\python x.py"])
     def test_path_in_name_denied(self, ws, cmd):
-        with pytest.raises(CommandDenied):
+        with pytest.raises(CommandDeniedError):
             resolve_restricted(cmd, ["python"], str(ws))
 
     def test_empty_denied(self, ws):
-        with pytest.raises(CommandDenied):
+        with pytest.raises(CommandDeniedError):
             resolve_restricted("  ", ["python"], str(ws))
 
     def test_other_name_resolved_off_workspace_path(self, ws):
         fake = ws / ("tool.exe" if os.name == "nt" else "tool")
         fake.write_text("x", encoding="utf-8")
         fake.chmod(0o755)
-        with pytest.raises(CommandDenied):
+        with pytest.raises(CommandDeniedError):
             resolve_restricted("tool", ["tool"], str(ws), path_env=str(ws))
 
     def test_shell_operators_are_plain_args(self, ws):
@@ -107,7 +107,9 @@ class TestBashEnforce:
         call = await _manager(ws, []).execute(
             "bash",
             {
-                "command": 'python -c "import os; print(os.getcwd()); print(os.environ.get(\'ZZ\'))"',
+                "command": (
+                    "python -c \"import os; print(os.getcwd()); print(os.environ.get('ZZ'))\""
+                ),
                 "cwd": str(other),
                 "env": {"ZZ": "set"},
             },

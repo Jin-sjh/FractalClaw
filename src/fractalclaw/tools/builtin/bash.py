@@ -13,7 +13,7 @@ from typing import Dict, Optional
 
 from pydantic import Field
 
-from fractalclaw.common.commands import CommandDenied, resolve_restricted
+from fractalclaw.common.commands import CommandDeniedError, resolve_restricted
 from fractalclaw.tools.base import BaseTool, ToolParameters, ToolResult
 from fractalclaw.tools.context import ToolContext
 from fractalclaw.tools.output import OutputHandler
@@ -83,7 +83,7 @@ class BashTool(BaseTool):
                     restricted_argv = resolve_restricted(
                         params.command, auth.command_allowlist, auth.workspace
                     )
-                except CommandDenied as exc:
+                except CommandDeniedError as exc:
                     denial = str(exc)
             if denial is not None:
                 ctx.audit(

@@ -1015,3 +1015,16 @@ class TestRetryLimitAndC2:
         assert c2.executor_model == "deepseek-flash"
         assert c2.retry_limit == 0
         assert groups.groups["C"].retry_limit is None  # C 组保持第一次试跑的配置
+
+
+class TestCGroupIntegrationEnforce(TestCGroupIntegration):
+    """同一组集成测试，在 governance.mode: enforce 与受限命令下再跑一遍。"""
+
+    @pytest.fixture(autouse=True)
+    def _enforce(self, monkeypatch):
+        from fractalclaw.agent.factory import AgentFactory
+        from fractalclaw.common.governance import GovernanceConfig
+
+        monkeypatch.setattr(
+            AgentFactory, "_build_governance_config", lambda self: GovernanceConfig(mode="enforce")
+        )

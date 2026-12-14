@@ -190,7 +190,8 @@ class TestExecutorAuthorization:
     def test_mode_follows_settings(self, tmp_path):
         config_dir = tmp_path / "cfg"
         config_dir.mkdir()
-        (config_dir / "settings.yaml").write_text("governance:\n  mode: enforce\n", encoding="utf-8")
+        text = "governance:\n  mode: enforce\n"
+        (config_dir / "settings.yaml").write_text(text, encoding="utf-8")
         factory = AgentFactory(config_dir=config_dir)
         executor, _ = make_executor([], tmp_path, type_id="research", factory=factory)
         assert executor.tools.authorization.mode == "enforce"
