@@ -16,6 +16,7 @@
 | 2.2 | `pytest tests/test_orchestration_catalog.py -q` | 先建空导出，9 个失败；实现后 13 passed；ruff、mypy 对新文件无错误；另实际运行 research 的默认检查：合法 JSON 退出码 0，非法 JSON 退出码 1 | `default_checks` 采用模板形式（`when_suffix` + `{output}`），research 对 `.json` 产物加“能解析为 JSON”的检查（v2 任务集两道调研题的产物都是 JSON）；类型 id 必须与文件名一致；工具名按内置工具类的 `name` 校验 |
 | 2.3 | `pytest tests/test_orchestration_providers.py -q` | 先建空类，10 个失败；实现后 10 passed；ruff、mypy 对新文件无错误 | 解析结果带 `api_model`（登记表的 `name`，发给接口用）和 `provider_name`；按标识查不到时再按 `name` 查。ProviderPool 中 Ollama 的默认地址缺 `/v1`（I-008，范围外），本机已在 `.env` 设置 `OLLAMA_BASE_URL`，不影响 |
 | 2.4 | `pytest tests/test_orchestration_verify.py -q` | 先建空函数，12 个失败；实现后 12 passed（超时用例 3 秒超时后确认孙进程已结束）；ruff、mypy 对新文件无错误 | 异步实现，复用 `bash` 工具的 `_kill_process_tree`、`_new_process_group_kwargs`；开头的 `python` 换成当前解释器（工作区里的 `python.bat` 无法顶替）；输出中的密钥值遮盖。实验层 `experiments/harness/taskset.py` 有一份同步版的同类逻辑，本任务不合并，记为后续可简化之处 |
+| 2.5 CK2 | `pytest tests/ -q`；`ruff check .`；`mypy src/fractalclaw` | 463 passed（CK1 的 393 + 第 2 组新增 70）；ruff 1076、mypy 374，均不高于基线 | 待用户确认，并请用户看 `configs/agent_types/` 四个类型的提示词模板 |
 
 ## 规格一致性
 

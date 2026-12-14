@@ -54,7 +54,7 @@
   - Verify: `pytest tests/test_orchestration_verify.py -q` 通过
   - Depends on: 2.1
 
-- [ ] 2.5 检查点 CK2
+- [x] 2.5 检查点 CK2
   - Files: `.viberigor/changes/planner-executor-path/verification.md`、`.viberigor/state/workflow-state.md`
   - Steps: 跑全量测试 → 记录结果 → 停下请用户确认，并请用户看四个类型的提示词模板
   - Verify: `pytest tests/ -q` 全部通过
