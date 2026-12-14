@@ -13,6 +13,8 @@ from typing import Any, Optional, Union
 import yaml  # type: ignore[import-untyped]
 from pydantic import TypeAdapter, ValidationError
 
+from fractalclaw.common.governance import COMMAND_LEVELS, DEFAULT_COMMAND_ALLOWLIST
+
 from .protocol import Check, CommandCheck, ExistsCheck, MatchesCheck
 
 DEFAULT_MAX_ITERATIONS = 20
@@ -64,6 +66,9 @@ class AgentType:
     max_iterations: int = DEFAULT_MAX_ITERATIONS
     description: str = ""
     default_checks: list[DefaultCheck] = field(default_factory=list)
+    # 命令执行授权：closed 不允许 bash；restricted 只允许白名单内的程序（不是沙箱）
+    command_level: str = "closed"
+    command_allowlist: tuple[str, ...] = DEFAULT_COMMAND_ALLOWLIST
 
     def default_checks_for(
         self, outputs: list[str]
@@ -135,6 +140,25 @@ def _load_type(path: Path, valid_tools: set[str]) -> AgentType:
     if not valid_count or max_iterations < 1:
         raise CatalogError(f"类型 {name} 的 max_iterations 必须是正整数")
 
+    command_level = raw.get("command_level", "closed")
+    if command_level not in COMMAND_LEVELS:
+        raise CatalogError(
+            f"类型 {name} 的 command_level {command_level!r} 不合法，"
+            f"合法取值为 {', '.join(COMMAND_LEVELS)}"
+        )
+    allowlist = raw.get("command_allowlist", list(DEFAULT_COMMAND_ALLOWLIST))
+    if (
+        not isinstance(allowlist, list)
+        or not allowlist
+        or not all(isinstance(item, str) and item for item in allowlist)
+    ):
+        raise CatalogError(f"类型 {name} 的 command_allowlist 必须是非空的程序名列表")
+    if "bash" in tools and command_level == "closed":
+        raise CatalogError(
+            f"类型 {name} 的工具列表含 bash，但 command_level 是 closed："
+            "请声明 command_level: restricted"
+        )
+
     defaults = []
     for item in raw.get("default_checks") or []:
         if not isinstance(item, dict):
@@ -158,4 +182,6 @@ def _load_type(path: Path, valid_tools: set[str]) -> AgentType:
         max_iterations=max_iterations,
         description=str(raw.get("description", "")),
         default_checks=defaults,
+        command_level=command_level,
+        command_allowlist=tuple(allowlist),
     )

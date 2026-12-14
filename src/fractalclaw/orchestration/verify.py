@@ -16,10 +16,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional, Sequence, Union
 
+from fractalclaw.common.commands import split_command
 from fractalclaw.common.redact import is_secret_name, redact, secret_values
 from fractalclaw.tools.builtin.bash import _kill_process_tree, _new_process_group_kwargs
 
-from .protocol import CommandCheck, ExistsCheck, MatchesCheck, split_command
+from .protocol import CommandCheck, ExistsCheck, MatchesCheck
 
 OUTPUT_TAIL_CHARS = 2000
 

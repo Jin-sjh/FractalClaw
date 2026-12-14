@@ -99,3 +99,35 @@ class TestCatalogErrors:
     def test_custom_max_iterations(self, tmp_path):
         write_type(tmp_path, "x", VALID.format(id="x") + "max_iterations: 7\n")
         assert load_catalog(tmp_path).get("x").max_iterations == 7
+
+
+class TestCommandAuthorization:
+    def test_builtin_levels(self):
+        catalog = load_catalog(REPO_TYPES)
+        for type_id in ("code_write", "code_modify", "generic"):
+            t = catalog.get(type_id)
+            assert t.command_level == "restricted"
+            assert t.command_allowlist == ("python",)
+        assert catalog.get("research").command_level == "closed"
+
+    def test_bash_without_level_is_contradiction(self, tmp_path):
+        write_type(tmp_path, "x", VALID.format(id="x").replace("[read, write]", "[read, bash]"))
+        with pytest.raises(CatalogError) as excinfo:
+            load_catalog(tmp_path)
+        assert "x" in str(excinfo.value) and "command_level" in str(excinfo.value)
+
+    def test_bad_level(self, tmp_path):
+        write_type(tmp_path, "x", VALID.format(id="x") + "command_level: open\n")
+        with pytest.raises(CatalogError):
+            load_catalog(tmp_path)
+
+    def test_custom_allowlist(self, tmp_path):
+        text = VALID.format(id="x").replace("[read, write]", "[read, bash]")
+        extra = "command_level: restricted\ncommand_allowlist: [python, pytest]\n"
+        write_type(tmp_path, "x", text + extra)
+        assert load_catalog(tmp_path).get("x").command_allowlist == ("python", "pytest")
+
+    def test_bad_allowlist(self, tmp_path):
+        write_type(tmp_path, "x", VALID.format(id="x") + "command_allowlist: []\n")
+        with pytest.raises(CatalogError):
+            load_catalog(tmp_path)

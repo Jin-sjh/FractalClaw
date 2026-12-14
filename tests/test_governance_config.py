@@ -44,7 +44,8 @@ def test_loader_rejects_bad_settings_at_load(tmp_path):
 
 
 def test_loader_merges_defaults(tmp_path):
-    (tmp_path / "settings.yaml").write_text("security:\n  scrub_subprocess_env: true\n", encoding="utf-8")
+    text = "security:\n  scrub_subprocess_env: true\n"
+    (tmp_path / "settings.yaml").write_text(text, encoding="utf-8")
     s = ConfigLoader(tmp_path).load_settings()
     assert s.security["scrub_subprocess_env"] is True
     assert s.governance["mode"] == "audit"

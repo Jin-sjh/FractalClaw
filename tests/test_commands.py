@@ -18,13 +18,20 @@ def test_split_does_not_interpret_shell_operators():
 
 @pytest.mark.parametrize(
     "raw,name",
-    [("python", "python"), ("Python.EXE", "python"), ("a.bat", "a"), ("sub/python", "python"), ("C:\\x\\py.cmd", "py")],
+    [
+        ("python", "python"),
+        ("Python.EXE", "python"),
+        ("a.bat", "a"),
+        ("sub/python", "python"),
+        ("C:\\x\\py.cmd", "py"),
+    ],
 )
 def test_executable_name(raw, name):
     assert executable_name(raw) == name
 
 
 def test_protocol_reexports():
-    from fractalclaw.orchestration.protocol import executable_name as e, split_command as s
+    from fractalclaw.orchestration.protocol import executable_name as e
+    from fractalclaw.orchestration.protocol import split_command as s
 
     assert e is executable_name and s is split_command
