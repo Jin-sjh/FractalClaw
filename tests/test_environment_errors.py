@@ -117,3 +117,21 @@ def test_gate_refuses_group_with_environment_errors():
 def test_gate_unaffected_without_environment_errors():
     s = {"A": _row(20, 16), "C2": _row(20, 16)}
     assert gates.check_cp3_success(s).verdict == gates.PASS
+
+
+def test_v2_verification_event_marks_run_environment_invalid(tmp_path):
+    import json
+
+    from experiments.harness.runner import _environment_in_events
+
+    events = tmp_path / "events.jsonl"
+    rows = [
+        {"event_type": "task_verified", "metadata": {"environment_error": False}},
+        {"event_type": "task_verified", "metadata": {"environment_error": True}},
+    ]
+    events.write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    assert _environment_in_events(events) is True
+    clean = tmp_path / "clean.jsonl"
+    clean.write_text(json.dumps(rows[0]), encoding="utf-8")
+    assert _environment_in_events(clean) is False
+    assert _environment_in_events(tmp_path / "absent.jsonl") is False
