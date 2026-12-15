@@ -261,4 +261,5 @@
 - `2026-12-14` 起草任务集 v3（草稿，`experiments/tasks/baseline_v3_draft.yaml`，未确认，未参与任何真实运行）：先写了 2 道更难的题（version-range：^ 与 ~ 的边界、补齐与数值比较；interval-merge：相邻区间要合并、非法区间抛错）。本地用参考实现通过 YAML 中的验收命令；每题各一种常见错误写法失败。草稿还不够：一个能区分强弱的任务集至少需要 8 道 dev 题，目前只有 2 道。
 | S7-1 | 1 需求与分级 | 写 `proposal.md`（agent-lifecycle-staging） | 待用户确认 | 四项默认规则由用户于 2026-12-15 确认：转正 30 天 3 次人工标记；清理删配置留元数据；未指定默认 small+restricted；暂存 agent 命令按审核级别限制。新增能力 agent-staging，修改 agent-type-catalog、access-control。L3 |
 | S7-2 | 2 方案 | 规格变更（三份：agent-staging 新建、agent-type-catalog 与 access-control 修改） | 完成，待确认 | 每项需求都有 WHEN/THEN 场景。access-control 的修改：legacy 上的非暂存节点仍只审计；暂存 agent 的 bash 受限 |
+| S7-3 | 2 方案 | design.md、tasks.md（4 组 17 个任务，3 个检查点 + 开关 CK4） | 完成，待确认 | 开关 staging.enabled 默认 false，翻转前需确认；清理与审核均为显式命令，无常驻进程 |
 
