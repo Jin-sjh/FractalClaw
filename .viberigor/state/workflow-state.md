@@ -283,4 +283,5 @@
 | S8-3 | 指标与门槛 | metrics 增加每次成功成本的中位数；新增 experiments/harness/gates.py，实现 CP2、CP3 的 pass/fail/soft-flag/insufficient 判断 | 完成，待用户确认 | 成本门按 C2 中位成本 ≤ A 的 60%；CP2 也按 n≥20 判样本不足；成功率软门为差距超出 10 pp 且不超过 1/n；全量测试 761 passed、4 skipped；ruff 1076、mypy 374 与基线一致 |
 | S8-4 | 门槛接入 baseline | experiments/baseline.py 把 CP2/CP3 判断写入结果 JSON 的 gates 字段并打印；只评估汇总中存在的组 | 完成 | 全量 762 passed、4 skipped；ruff 1076、mypy 374 与基线一致 |
 | S8-5 | 规划验收命令语法校验 | 计划校验编译 `python -c` 的代码，语法错误退回规划者（I-009） | 完成 | 新增 5 个用例（修复前有 2 个失败）；全量 767 passed、4 skipped；ruff 1076、mypy 374 与基线一致；未用真实模型验证 |
+| S8-6 | 环境错误隔离 | 0xC0000142 等 NTSTATUS 错误码识别为环境错误：不进入修复阶段，评测时作废，组不能用于门槛（I-010） | 完成 | 新增 16 个用例（验收、修复停止、评分、指标、门槛）；全量 787 passed、4 skipped；ruff 1076、mypy 374 与基线一致；0xC0000142 的触发原因未确定；C2 未重跑 |
 
