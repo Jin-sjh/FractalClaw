@@ -19,7 +19,15 @@ from .protocol import Check, CommandCheck, ExistsCheck, MatchesCheck
 
 DEFAULT_MAX_ITERATIONS = 20
 TIERS = ("small", "strong")
-REQUIRED_FIELDS = ("id", "version", "protocol_version", "prompt_template", "tools", "tier")
+REQUIRED_FIELDS = (
+    "id",
+    "version",
+    "protocol_version",
+    "description",
+    "prompt_template",
+    "tools",
+    "tier",
+)
 GENERIC_TYPE = "generic"
 
 _CHECK_ADAPTER: TypeAdapter[Union[ExistsCheck, MatchesCheck, CommandCheck]] = TypeAdapter(Check)
@@ -180,7 +188,7 @@ def _load_type(path: Path, valid_tools: set[str]) -> AgentType:
         tools=list(tools),
         tier=tier,
         max_iterations=max_iterations,
-        description=str(raw.get("description", "")),
+        description=str(raw["description"]),
         default_checks=defaults,
         command_level=command_level,
         command_allowlist=tuple(allowlist),

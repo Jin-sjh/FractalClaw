@@ -96,7 +96,11 @@ class SearchTool(BaseTool):
                             if params.use_regex and pattern:
                                 matched = bool(pattern.search(line))
                             elif not params.use_regex:
-                                search_str = params.pattern if params.case_sensitive else params.pattern.lower()
+                                search_str = (
+                                    params.pattern
+                                    if params.case_sensitive
+                                    else params.pattern.lower()
+                                )
                                 line_str = line if params.case_sensitive else line.lower()
                                 matched = search_str in line_str
 

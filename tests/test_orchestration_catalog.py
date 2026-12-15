@@ -17,6 +17,7 @@ VALID = """\
 id: {id}
 version: 1
 protocol_version: 1
+description: 测试用类型
 prompt_template: |
   你是执行者。
 tools: [read, write]

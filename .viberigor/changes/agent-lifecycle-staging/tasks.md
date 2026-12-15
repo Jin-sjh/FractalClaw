@@ -2,21 +2,21 @@
 
 ## 1. 暂存存储与生命周期（未接入运行时）
 
-- [ ] 1.1 暂存存储与元数据索引
+- [x] 1.1 暂存存储与元数据索引
   - Files: `src/fractalclaw/staging/store.py`（新）、`src/fractalclaw/staging/__init__.py`（新）、`tests/test_staging_store.py`（新）、`.gitignore`
   - Steps: 先写测试（写入配置、索引登记、读取、调用次数与最后调用时间更新、清除后仅保留元数据）→ 实现 → 忽略 `configs/staged_agents/`
   - Verify: `pytest tests/test_staging_store.py -q` 通过
-- [ ] 1.2 人工标记与转正门槛
+- [x] 1.2 人工标记与转正门槛
   - Files: `src/fractalclaw/staging/lifecycle.py`（新）、`tests/test_staging_lifecycle.py`（新）
   - Steps: 测试（只接受 ok、bad；模型自评不计入；30 天窗口；不足 3 次拒绝；超窗口不计；时间可注入）→ 实现 mark、submit
   - Verify: `pytest tests/test_staging_lifecycle.py -q` 通过
   - Depends on: 1.1
-- [ ] 1.3 超期清理
+- [x] 1.3 超期清理
   - Files: `src/fractalclaw/staging/lifecycle.py`、`tests/test_staging_lifecycle.py`
   - Steps: 测试（31 天删配置留元数据并记清除时间；29 天保留；从未调用按创建时间算）→ 实现 clean
   - Verify: `pytest tests/test_staging_lifecycle.py -q` 通过
   - Depends on: 1.2
-- [ ] 1.4 描述必填与复用匹配
+- [x] 1.4 描述必填与复用匹配
   - Files: `src/fractalclaw/orchestration/catalog.py`、`src/fractalclaw/staging/match.py`（新）、`configs/agent_types/*.yaml`（补 description 已有）、`tests/test_orchestration_catalog.py`、`tests/test_staging_match.py`（新）
   - Steps: 测试（缺少 description 报错并含类型名；二元组 Jaccard；相似匹配、不相似不匹配；阈值可注入）→ 实现
   - Verify: `pytest tests/test_orchestration_catalog.py tests/test_staging_match.py -q` 通过

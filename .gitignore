@@ -129,3 +129,6 @@ site/
 node_modules/
 # 实验结果（运行产物，含各次运行的工作区与追踪）
 experiments/results/
+
+# 探索生成的暂存 agent（运行产物）
+configs/staged_agents/
