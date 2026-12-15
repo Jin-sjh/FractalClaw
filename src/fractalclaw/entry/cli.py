@@ -4,7 +4,7 @@ import os
 import sys
 import asyncio
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 if sys.platform == 'win32':
     import locale
@@ -402,6 +402,148 @@ def workspace_info():
 def main():
     app()
 
+
+
+# ----- 暂存 agent（agent-staging）：列出、标记、提交、审核、转正、清理 -----
+
+staged_app = typer.Typer(help="暂存 agent：列出、标记、提交、审核转正、清理")
+app.add_typer(staged_app, name="staged")
+
+
+def _staging_paths() -> tuple[Any, Path]:
+    from fractalclaw.staging.store import StagingStore
+
+    configs = PROJECT_ROOT / "configs"
+    return StagingStore(configs / "staged_agents"), configs / "agent_types"
+
+
+def _staged_fail(exc: Exception) -> None:
+    typer.echo(f"错误：{exc}", err=True)
+    raise typer.Exit(code=1)
+
+
+@staged_app.command("list")
+def staged_list() -> None:
+    """列出暂存项：标识、状态、调用次数、30 天内可用标记数、描述。"""
+    from datetime import datetime
+
+    from fractalclaw.staging.lifecycle import ok_marks_in_window
+
+    store, _ = _staging_paths()
+    now = datetime.now()
+    entries = store.entries()
+    if not entries:
+        typer.echo("暂存为空")
+        return
+    for entry in entries:
+        typer.echo(
+            f"{entry.id}\t{entry.status}\t调用 {entry.call_count}\t"
+            f"可用 {ok_marks_in_window(entry, now)}\t{entry.description}"
+        )
+
+
+@staged_app.command("mark")
+def staged_mark(agent_id: str, verdict: str) -> None:
+    """人工标记一次运行：ok（可用）或 bad（不可用）。模型自评不计入。"""
+    from datetime import datetime
+
+    from fractalclaw.staging.lifecycle import LifecycleError, mark
+
+    store, _ = _staging_paths()
+    try:
+        entry = mark(store, agent_id, verdict, datetime.now())
+    except (LifecycleError, KeyError) as exc:
+        _staged_fail(exc)
+    typer.echo(f"已记录 {verdict}：{entry.id}")
+
+
+@staged_app.command("submit")
+def staged_submit(agent_id: str) -> None:
+    """提交转正审核；30 天内人工可用标记不足 3 次时拒绝。"""
+    from datetime import datetime
+
+    from fractalclaw.staging.lifecycle import LifecycleError, submit
+
+    store, _ = _staging_paths()
+    try:
+        submit(store, agent_id, datetime.now())
+    except (LifecycleError, KeyError) as exc:
+        _staged_fail(exc)
+    typer.echo(f"已提交审核：{agent_id}")
+
+
+@staged_app.command("review")
+def staged_review() -> None:
+    """列出待审核项。"""
+    from fractalclaw.staging.review import pending
+
+    store, _ = _staging_paths()
+    items = pending(store)
+    if not items:
+        typer.echo("没有待审核项")
+        return
+    for entry in items:
+        typer.echo(f"{entry.id}\t{entry.description}")
+
+
+@staged_app.command("approve")
+def staged_approve(
+    agent_id: str,
+    tier: Optional[str] = typer.Option(None, help="档位 small 或 strong，默认 small"),
+    command_level: Optional[str] = typer.Option(
+        None, help="closed 或 restricted，默认 restricted"
+    ),
+    allowlist: Optional[str] = typer.Option(None, help="白名单，逗号分隔，默认 python"),
+    confirm: bool = typer.Option(False, "--confirm", help="确认写入类型目录"),
+) -> None:
+    """批准转正：写入 configs/agent_types/。没有 --confirm 时只显示将要做的事。"""
+    from fractalclaw.staging.review import ReviewError, approve
+
+    store, types_dir = _staging_paths()
+    names = tuple(x.strip() for x in allowlist.split(",") if x.strip()) if allowlist else None
+    if not confirm:
+        typer.echo(
+            f"将把 {agent_id} 写入 {types_dir}（档位 {tier or 'small'}，"
+            f"命令级别 {command_level or 'restricted'}，白名单 {names or ('python',)}）。"
+            "加 --confirm 才会写入。"
+        )
+        raise typer.Exit(code=1)
+    try:
+        target = approve(
+            store,
+            agent_id,
+            types_dir,
+            tier=tier,
+            command_level=command_level,
+            allowlist=names,
+        )
+    except (ReviewError, KeyError) as exc:
+        _staged_fail(exc)
+    typer.echo(f"已转正：{target}")
+
+
+@staged_app.command("clean")
+def staged_clean(
+    yes: bool = typer.Option(False, "--yes", help="确认删除超期的暂存配置"),
+) -> None:
+    """清理超过 30 天未调用的暂存配置（只删配置，保留元数据）。没有 --yes 时只列出。"""
+    from datetime import datetime
+
+    from fractalclaw.staging.lifecycle import clean, stale_candidates
+
+    store, _ = _staging_paths()
+    now = datetime.now()
+    candidates = stale_candidates(store, now)
+    if not candidates:
+        typer.echo("没有超过 30 天未调用的暂存配置")
+        return
+    if not yes:
+        typer.echo("以下配置超过 30 天未调用，加 --yes 才会删除：")
+        for entry in candidates:
+            typer.echo(f"  {entry.id}")
+        return
+    cleared = clean(store, now)
+    typer.echo(f"已清理 {len(cleared)} 个配置（元数据保留）")
 
 if __name__ == "__main__":
     main()

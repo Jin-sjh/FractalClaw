@@ -51,17 +51,17 @@
 
 ## 3. 审核转正与受限执行
 
-- [ ] 3.1 审核写入类型目录
+- [x] 3.1 审核写入类型目录
   - Files: `src/fractalclaw/staging/review.py`（新）、`src/fractalclaw/orchestration/catalog.py`（写入函数，与加载共用校验）、`tests/test_staging_review.py`（新）
   - Steps: 测试（列出待审核；批准后写入且可被加载；未指定取默认 small、restricted、python；校验失败不落盘且无部分文件；未批准不写入）→ 实现（临时文件、校验、改名）
   - Verify: `pytest tests/test_staging_review.py tests/test_orchestration_catalog.py -q` 通过
   - Depends on: 1.2、1.4
-- [ ] 3.2 命令行入口
+- [x] 3.2 命令行入口
   - Files: `src/fractalclaw/entry/cli.py`（`fractal staged` 子命令组：list、mark、submit、review、approve、clean）、`tests/test_staged_cli.py`（新）
   - Steps: 测试（每个子命令的基本输出与退出码；批准需要显式确认参数；不带参数的 clean 不删除任何东西时给出提示）→ 实现
   - Verify: `pytest tests/test_staged_cli.py -q` 通过
   - Depends on: 3.1
-- [ ] 3.3 暂存 agent 的受限执行
+- [x] 3.3 暂存 agent 的受限执行
   - Files: `src/fractalclaw/agent/factory.py`（暂存 agent 的授权）、`src/fractalclaw/tools/manager.py`、`tests/test_staging_bash.py`（新）
   - Steps: 测试（暂存 agent 的 restricted 生效：白名单外被拒绝、审计事件；closed 不能用 bash；非暂存节点 bash 不变）→ 实现，复用 m4 的授权对象
   - Verify: `pytest tests/test_staging_bash.py tests/test_bash_restricted.py tests/test_access_audit.py -q` 通过
@@ -71,12 +71,12 @@
 
 ## 4. 验证与记录
 
-- [ ] 4.1 端到端：暂存、标记、转正、v2 中使用转正类型
+- [x] 4.1 端到端：暂存、标记、转正、v2 中使用转正类型
   - Files: `tests/test_staging_e2e.py`（新）
   - Steps: 脚本化测试：legacy 生成一个 agent → 暂存 → 三次人工标记 → 提交 → 审核批准 → 类型目录可加载 → v2 执行者可用该类型（内置工具、受限执行）
   - Verify: `pytest tests/test_staging_e2e.py -q` 通过
   - Depends on: 3.2、3.3
-- [ ] 4.2 变更说明与总回归
+- [x] 4.2 变更说明与总回归
   - Files: `.viberigor/changes/agent-lifecycle-staging/verification.md`
   - Steps: 写变更说明（开关默认关闭，回退方法，暂存 agent 的受限执行不是沙箱，清理需要手动执行）→ 全量回归
   - Verify: `pytest tests/ -q`；`ruff check .` ≤1076；`mypy src/fractalclaw` ≤374

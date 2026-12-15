@@ -28,6 +28,8 @@ from fractalclaw.staging.runtime import (
     stage_generated,
     type_hash,
 )
+from fractalclaw.staging.review import DEFAULT_ALLOWLIST as DEFAULT_STAGED_ALLOWLIST
+from fractalclaw.staging.review import DEFAULT_COMMAND_LEVEL as DEFAULT_STAGED_COMMAND_LEVEL
 from fractalclaw.staging.store import StagingStore
 
 from .base import Agent, AgentConfig, AgentProfile, AgentRole, BaseAgent, SubAgentRequirement
@@ -533,6 +535,10 @@ class AgentFactory:
         if stored is not None and source == "staged" and staged_id is not None:
             self._staging_store().record_call(staged_id, datetime.now())
 
+        if source != SOURCE_GENERATED:
+            # 暂存、builtin、promoted 的子节点都走受限命令执行；generated 保持原行为
+            self._authorize_stored_child(child, stored or {})
+
         self._agents[child.id] = child
         return RuntimeChildArtifacts(
             agent=child,
@@ -549,6 +555,26 @@ class AgentFactory:
 
     def _build_staging_config(self) -> StagingConfig:
         return StagingConfig.from_dict(self._get_settings().staging)
+
+    def _authorize_stored_child(self, child: Agent, stored: dict[str, Any]) -> None:
+        """暂存与已转正类型的子节点：受限命令执行，按类型或默认级别；强制执行（与 v2 执行者一致）。
+
+        暂存项没有审核级别，取默认的 restricted 与 python。
+        """
+        from fractalclaw.common.governance import Authorization
+
+        if child.workspace_path is None:
+            return
+        resolved = str(Path(child.workspace_path).resolve())
+        child.tools.set_authorization(
+            Authorization(
+                mode="enforce",
+                readable=(resolved,),
+                writable=(resolved,),
+                command_level=str(stored.get("command_level", DEFAULT_STAGED_COMMAND_LEVEL)),
+                command_allowlist=tuple(stored.get("command_allowlist", DEFAULT_STAGED_ALLOWLIST)),
+            )
+        )
 
     def staging_index(self) -> Optional[list[IndexItem]]:
         """开关开启时返回规划者可见的索引，关闭时返回 None。"""
@@ -575,7 +601,12 @@ class AgentFactory:
         if catalog is not None and name in catalog.types:
             agent_type = catalog.types[name]
             source = "builtin" if name in BUILTIN_TYPE_IDS else "promoted"
-            payload = {"system_prompt": agent_type.prompt_template, "tools": agent_type.tools}
+            payload = {
+                "system_prompt": agent_type.prompt_template,
+                "tools": agent_type.tools,
+                "command_level": agent_type.command_level,
+                "command_allowlist": list(agent_type.command_allowlist),
+            }
             return payload, source, "", None
         raise StagingError(f"索引中没有名称为 {name!r} 的 agent")
 

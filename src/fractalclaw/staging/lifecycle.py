@@ -53,18 +53,25 @@ def submit(store: StagingStore, agent_id: str, now: datetime) -> StagedEntry:
     return entry
 
 
-def clean(store: StagingStore, now: datetime) -> list[str]:
-    """删除超过 30 天未调用的暂存配置，保留元数据并记录清除时间。返回被清除的标识。
-
-    从未调用的，按创建时间计算。已清理的、已转正的不处理。
-    """
-    cleared: list[str] = []
+def stale_candidates(store: StagingStore, now: datetime) -> list[StagedEntry]:
+    """超过 30 天未调用、配置仍在的暂存项。从未调用的，按创建时间计算。"""
+    found: list[StagedEntry] = []
     for entry in store.entries():
         if entry.status not in (STATUS_STAGED, STATUS_SUBMITTED):
             continue
         last = entry.last_called_at or entry.created_at
-        if now - datetime.fromisoformat(last) <= STALE_AFTER:
-            continue
+        if now - datetime.fromisoformat(last) > STALE_AFTER:
+            found.append(entry)
+    return found
+
+
+def clean(store: StagingStore, now: datetime) -> list[str]:
+    """删除超过 30 天未调用的暂存配置，保留元数据并记录清除时间。返回被清除的标识。
+
+    只在显式调用时执行（CLI 默认只列出，需 --yes 才真正删除）。
+    """
+    cleared: list[str] = []
+    for entry in stale_candidates(store, now):
         path = store.config_path(entry.id)
         if path.exists():
             path.unlink()

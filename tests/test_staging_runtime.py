@@ -186,3 +186,28 @@ def test_select_unknown_name_is_rejected(tmp_path):
 def test_payload_from_config_keeps_only_reusable_keys():
     cfg = {"name": "x", "role": "worker", "system_prompt": "p", "tools": [], "metadata": {"a": 1}}
     assert payload_from_config(cfg) == {"role": "worker", "system_prompt": "p", "tools": []}
+
+
+def test_agent_spawned_event_carries_source_and_hash(tmp_path):
+    from fractalclaw.monitor.events import EventCollector, EventType, set_event_collector
+
+    config_dir, factory, wm, asyncio = build(tmp_path, enabled=True)
+    collector = EventCollector(tmp_path / "events")
+    seen = []
+    collector.add_callback(seen.append)
+    set_event_collector(collector)
+    try:
+
+        async def _run():
+            parent = await make_parent(factory, wm)
+            return await parent._create_subagent(requirement(), depth=1)
+
+        asyncio.run(_run())
+    finally:
+        set_event_collector(None)
+
+    spawned = [e for e in seen if e.event_type == EventType.AGENT_SPAWNED]
+    assert spawned, "没有 agent_spawned 事件"
+    meta = spawned[-1].metadata
+    assert meta["source"] == "staged"
+    assert len(meta["type_hash"]) == 12
