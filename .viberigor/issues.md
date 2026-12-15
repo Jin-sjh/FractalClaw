@@ -107,3 +107,17 @@
 - 影响：不设 `OLLAMA_BASE_URL`、或按示例照抄时，本机模型调用失败。
 - 范围外的原因：早于本任务；本任务在 `.env` 中设 `OLLAMA_BASE_URL=http://localhost:11434/v1` 绕过，不改代码。
 - 补充：2026-12-14 默认地址和 `.env.example` 改为带 `/v1`；新增 `tests/test_provider_pool_defaults.py`（修复前失败、修复后通过）。`models.yaml` 里 `api_config.base_url` 不被 `ProviderPool` 使用这一点没有改。
+
+## I-009 规划者生成的验收命令含 Python 语法错误，校验不拦截，执行者的每次尝试都会因此失败
+
+- 状态：已修复（计划校验编译 `python -c` 的代码，见本次提交）
+- 严重程度：高
+- 发现于：2026-12-15，gate-pool-20 基线运行（20261215-124933），C2 组 slugify 任务
+- 位置：src/fractalclaw/orchestration/protocol.py `_check_checks`（只校验命令的程序名，不校验 `python -c` 的代码）
+- 现象：规划者为 slugify 生成的验收命令包含单行的 `try: ...; raise AssertionError(...); except ValueError: pass`。这在 Python 中是语法错误（`SyntaxError: invalid syntax`），与产物是否正确无关。三次尝试（initial、escalate、takeover）都因此验收失败，takeover 的产物经单独运行检查通过。
+- 预期：计划校验时拦截语法错误，把错误指出来交给规划者重新规划，而不是把它交给执行者运行后才发现。
+- 复现：`python -c "try: print(1); raise AssertionError('x'); except ValueError: pass"` 返回 SyntaxError。
+- 影响：规划者生成的验收命令有语法错误时，v2 路径对该子任务的所有尝试都会误判为失败，直接拉低 C2 组成功率与 CP2、CP3 的判断。基线 20261215-124933 中 C2 slugify 因此失败。
+- 范围外的原因：验收命令的生成与校验属于 v2 路径，与本次任务集修正分开处理。
+- 补充：修复方式是在计划校验中对 `python -c` 的代码做编译检查（只编译不执行），语法错误作为计划错误返回规划者。新增 `tests/test_orchestration_protocol.py::TestPythonSnippetSyntax`：单行 try/except 被拒绝（去掉修复前失败）、多行与合法单行通过、非 python 命令不编译、空字节不抛异常。未用真实模型验证。
+

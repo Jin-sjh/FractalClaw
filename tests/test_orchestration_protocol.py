@@ -202,3 +202,45 @@ class TestRules:
         ))
         assert not result.ok
         assert len(result.errors) >= 2
+
+
+class TestPythonSnippetSyntax:
+    """验收命令 `python -c` 的代码在计划阶段编译检查（I-009）。"""
+
+    def _cmd(self, command):
+        return plan(subtask("slug", ["slug.py"], checks=[
+            {"kind": "matches", "path": "slug.py", "pattern": "def "},
+            {"kind": "command", "command": command},
+        ]))
+
+    def test_single_line_try_except_is_rejected(self):
+        bad = (
+            'python -c "import slug; try: slug.slugify(\'x\', max_len=0); '
+            "raise AssertionError('expected ValueError'); except ValueError: pass\""
+        )
+        result = validate(self._cmd(bad))
+        assert result.plan is None
+        assert "语法错误" in joined(result)
+        assert "slug" in joined(result)
+
+    def test_multiline_try_except_passes(self):
+        good = (
+            "python -c \"import slug\n"
+            "try:\n    slug.slugify('x', max_len=0)\n"
+            "except ValueError:\n    pass\n"
+            "else:\n    raise AssertionError('x')\""
+        )
+        assert validate(self._cmd(good)).plan is not None
+
+    def test_valid_one_liner_passes(self):
+        one_liner = 'python -c "import slug; assert slug.slugify(\'a\') == \'a\'"'
+        assert validate(self._cmd(one_liner)).plan is not None
+
+    def test_non_python_command_is_not_compiled(self):
+        assert validate(self._cmd("pytest -q tests/")).plan is not None
+
+    def test_null_byte_in_snippet_is_reported_not_raised(self):
+        # 不应在校验中抛出 ValueError（compile 对空字节会抛 ValueError）
+        result = validate(self._cmd('python -c "x = 1\x00"'))
+        assert result.plan is None
+        assert "语法错误" in joined(result)

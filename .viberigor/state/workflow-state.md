@@ -282,3 +282,5 @@
 | S8-2 | v2 根上限 | 实现方案 B：harness.ceiling 静态默认值（restricted、白名单 python、路径为根工作区），v2 编排器把根授权作为 parent 传给 create_executor，I2 在真实上限上运行 | 完成，待用户确认 | 默认值与配置文件一致，新增类型不能放宽；全量测试见提交说明；未写正式提案与规格（属于小变更，待用户决定是否补写变更目录） |
 | S8-3 | 指标与门槛 | metrics 增加每次成功成本的中位数；新增 experiments/harness/gates.py，实现 CP2、CP3 的 pass/fail/soft-flag/insufficient 判断 | 完成，待用户确认 | 成本门按 C2 中位成本 ≤ A 的 60%；CP2 也按 n≥20 判样本不足；成功率软门为差距超出 10 pp 且不超过 1/n；全量测试 761 passed、4 skipped；ruff 1076、mypy 374 与基线一致 |
 | S8-4 | 门槛接入 baseline | experiments/baseline.py 把 CP2/CP3 判断写入结果 JSON 的 gates 字段并打印；只评估汇总中存在的组 | 完成 | 全量 762 passed、4 skipped；ruff 1076、mypy 374 与基线一致 |
+| S8-5 | 规划验收命令语法校验 | 计划校验编译 `python -c` 的代码，语法错误退回规划者（I-009） | 完成 | 新增 5 个用例（修复前有 2 个失败）；全量 767 passed、4 skipped；ruff 1076、mypy 374 与基线一致；未用真实模型验证 |
+

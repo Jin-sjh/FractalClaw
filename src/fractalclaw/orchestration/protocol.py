@@ -227,7 +227,26 @@ def _check_checks(s: Subtask, allowed: set[str]) -> list[str]:
                     f"子任务 {s.id} 的验收命令 {check.command!r} 使用了不允许的程序，"
                     f"只允许：{sorted(allowed)}"
                 )
+            else:
+                errors.extend(_check_python_snippet(s.id, check.command, argv))
     return errors
+
+
+def _check_python_snippet(subtask_id: str, command: str, argv: list[str]) -> list[str]:
+    """`python -c "代码"` 的代码必须能编译。只编译、不执行；语法错误在计划阶段退回规划者。"""
+    if executable_name(argv[0]) != "python" or len(argv) < 3 or argv[1] != "-c":
+        return []
+    try:
+        compile(argv[2], "<check>", "exec")
+    except SyntaxError as exc:
+        where = f"（代码第 {exc.lineno} 行）" if exc.lineno else ""
+        return [
+            f"子任务 {subtask_id} 的验收命令 {command!r} 中的 Python 代码有语法错误："
+            f"{exc.msg}{where}。try/except 等复合语句不能写在同一行，请拆成多行，或改用 .py 文件"
+        ]
+    except ValueError as exc:
+        return [f"子任务 {subtask_id} 的验收命令 {command!r} 中的 Python 代码无法编译：{exc}"]
+    return []
 
 
 def _find_cycle(plan: Plan) -> Optional[list[str]]:
