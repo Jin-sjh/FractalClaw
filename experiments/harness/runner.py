@@ -48,6 +48,8 @@ class TaskRunResult:
     events_file: Optional[str] = None
     # v2 路径的计数（见 metrics.collect_v2_stats）；非 v2 运行和旧结果文件为 None
     v2: Optional[dict[str, Any]] = None
+    # 运行分类（见 metrics.collect_run_class）：staged、promoted 或 None；旧结果文件为 None
+    run_class: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -75,6 +77,12 @@ def _run_finished(events_file: Path) -> dict[str, Any]:
         if event.get("event_type") == "run_finished":
             return event.get("metadata") or {}
     return {}
+
+
+def _run_class(events_file: Path) -> Optional[str]:
+    from .metrics import collect_run_class
+
+    return collect_run_class(load_events(events_file))
 
 
 def _v2_stats(events_file: Path) -> Optional[dict[str, Any]]:
@@ -130,6 +138,7 @@ class ExperimentRunner:
         totals = _run_finished(events_file).get("totals") or {}
 
         v2_stats = _v2_stats(events_file)
+        run_class = _run_class(events_file)
         success = evaluation.passed and error is None and run_status not in STOPPED_STATUSES
         return TaskRunResult(
             group=group.name,
@@ -149,6 +158,7 @@ class ExperimentRunner:
             workspace_root=str(workspace_root),
             workspace=project.workspace_path,
             events_file=str(events_file),
+            run_class=run_class,
             v2=v2_stats,
         )
 

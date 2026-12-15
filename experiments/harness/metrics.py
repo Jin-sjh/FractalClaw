@@ -21,6 +21,29 @@ V2_KEYS = (
 )
 
 
+def collect_run_class(events: Iterable[dict[str, Any]]) -> Optional[str]:
+    """运行的分类：用到暂存 agent 为 "staged"，否则用到转正类型为 "promoted"，都没有为 None。
+
+    分类决定统计行：staged 或 promoted 的运行单独成行（如 "A/staged"），不与普通行合并。
+    旧事件没有 source 字段，视为生成的 agent。
+    """
+    classes: set[str] = set()
+    for event in events:
+        if event.get("event_type") != "agent_spawned":
+            continue
+        source = str((event.get("metadata") or {}).get("source") or "generated")
+        classes.add(source)
+    if "staged" in classes:
+        return "staged"
+    if "promoted" in classes:
+        return "promoted"
+    return None
+
+
+def row_name(group: str, run_class: Optional[str]) -> str:
+    return group if not run_class else f"{group}/{run_class}"
+
+
 def collect_v2_stats(events: Iterable[dict[str, Any]]) -> Optional[dict[str, Any]]:
     """一次运行的 v2 计数。没有计划校验事件（不是 v2 运行）时返回 None。"""
     small_tokens = total_tokens = generic_used = violations = 0
@@ -90,10 +113,11 @@ def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, An
     summary: dict[str, dict[str, Any]] = {}
     v2_stats: dict[str, list[dict[str, Any]]] = {}
     for result in results:
+        name = row_name(result.group, getattr(result, "run_class", None))
         if result.v2:
-            v2_stats.setdefault(result.group, []).append(result.v2)
+            v2_stats.setdefault(name, []).append(result.v2)
         metrics = summary.setdefault(
-            result.group,
+            name,
             {
                 "tasks": 0,
                 "successes": 0,

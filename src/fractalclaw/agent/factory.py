@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -18,6 +19,16 @@ from fractalclaw.common.governance import Authorization, GovernanceConfig, Secur
 from fractalclaw.tools.base import BaseTool
 from fractalclaw.tools.builtin import get_builtin_tools
 from fractalclaw.monitor.events import FALLBACK_UNKNOWN_TOOL_SKIPPED, emit_fallback
+from fractalclaw.staging.config import StagingConfig
+from fractalclaw.staging.index_view import BUILTIN_TYPE_IDS, IndexItem, build_index, one_line
+from fractalclaw.staging.runtime import (
+    SOURCE_GENERATED,
+    StagingError,
+    check_builtin_tools,
+    stage_generated,
+    type_hash,
+)
+from fractalclaw.staging.store import StagingStore
 
 from .base import Agent, AgentConfig, AgentProfile, AgentRole, BaseAgent, SubAgentRequirement
 from .loader import (
@@ -35,6 +46,10 @@ class RuntimeChildArtifacts:
     config: dict[str, Any]
     config_path: Path
     model_selection: Optional[SelectionResult] = None
+    # 来源（generated、builtin、promoted、staged）、类型哈希与暂存标识，写入 agent_spawned 事件
+    source: str = "generated"
+    type_hash: str = ""
+    staged_id: Optional[str] = None
 
 
 # 执行者一次要写完整个文件，思考模式的模型还要把思考 token 计入输出上限；
@@ -473,7 +488,27 @@ class AgentFactory:
         if parent_agent.workspace_path is None:
             raise RuntimeError("Parent agent must be bound to a workspace before delegating")
 
+        staging_config = self._build_staging_config()
+        stored: Optional[dict[str, Any]] = None
+        source = SOURCE_GENERATED
+        type_hash_value = ""
+        staged_id: Optional[str] = None
+        if requirement.stored_agent:
+            stored, source, type_hash_value, staged_id = self._load_stored_agent(
+                requirement.stored_agent
+            )
+            requirement = self._requirement_from_stored(requirement, stored)
         config_dict, selection = self._build_runtime_child_config(parent_agent, requirement, depth)
+        if stored is not None:
+            config_dict["system_prompt"] = stored.get("system_prompt", config_dict["system_prompt"])
+            config_dict["tools"] = [{"name": name} for name in requirement.required_tools]
+        elif staging_config.enabled:
+            from fractalclaw.orchestration.catalog import builtin_tool_names
+
+            check_builtin_tools(
+                [item["name"] for item in config_dict["tools"]],
+                builtin_tool_names(),
+            )
         child = self.create_from_dict(config_dict)
         child_workspace = await self._workspace_manager.create_agent_workspace(
             child,
@@ -485,13 +520,73 @@ class AgentFactory:
         with open(config_path, "w", encoding="utf-8") as f:
             yaml.dump(config_dict, f, allow_unicode=True, default_flow_style=False, sort_keys=False)
 
+        if stored is None and staging_config.enabled:
+            entry = stage_generated(
+                self._staging_store(),
+                config_dict,
+                one_line(requirement.task_description),
+                datetime.now(),
+            )
+            staged_id = entry.id
+            source = "staged"
+            type_hash_value = type_hash(entry)
+        if stored is not None and source == "staged" and staged_id is not None:
+            self._staging_store().record_call(staged_id, datetime.now())
+
         self._agents[child.id] = child
         return RuntimeChildArtifacts(
             agent=child,
             config=config_dict,
             config_path=config_path,
             model_selection=selection,
+            source=source,
+            type_hash=type_hash_value,
+            staged_id=staged_id,
         )
+
+    def _staging_store(self) -> StagingStore:
+        return StagingStore(self.loader.config_dir / "staged_agents")
+
+    def _build_staging_config(self) -> StagingConfig:
+        return StagingConfig.from_dict(self._get_settings().staging)
+
+    def staging_index(self) -> Optional[list[IndexItem]]:
+        """开关开启时返回规划者可见的索引，关闭时返回 None。"""
+        if not self._build_staging_config().enabled:
+            return None
+        return build_index(self.loader.config_dir, self._staging_store())
+
+    def _load_stored_agent(
+        self,
+        name: str,
+    ) -> tuple[dict[str, Any], str, str, Optional[str]]:
+        """按名称取暂存或类型目录中的 agent：返回 (载荷, 来源, 类型哈希, 暂存标识)。"""
+        store = self._staging_store()
+        try:
+            entry = store.get(name)
+        except KeyError:
+            entry = None
+        if entry is not None:
+            return store.read_config(name), "staged", type_hash(entry), name
+        types_dir = self.loader.config_dir / "agent_types"
+        from fractalclaw.orchestration.catalog import load_catalog
+
+        catalog = load_catalog(types_dir) if types_dir.is_dir() else None
+        if catalog is not None and name in catalog.types:
+            agent_type = catalog.types[name]
+            source = "builtin" if name in BUILTIN_TYPE_IDS else "promoted"
+            payload = {"system_prompt": agent_type.prompt_template, "tools": agent_type.tools}
+            return payload, source, "", None
+        raise StagingError(f"索引中没有名称为 {name!r} 的 agent")
+
+    @staticmethod
+    def _requirement_from_stored(
+        requirement: SubAgentRequirement,
+        stored: dict[str, Any],
+    ) -> SubAgentRequirement:
+        tools = stored.get("tools") or []
+        names = [item["name"] if isinstance(item, dict) else str(item) for item in tools]
+        return replace(requirement, required_tools=names)
 
     def _build_runtime_child_config(
         self,

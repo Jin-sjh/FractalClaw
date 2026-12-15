@@ -26,22 +26,22 @@
 
 ## 2. 接入 legacy 运行（开关默认关闭）
 
-- [ ] 2.1 开关与配置
+- [x] 2.1 开关与配置
   - Files: `configs/settings.yaml`（新增 `staging` 节，`enabled: false`）、`src/fractalclaw/agent/loader.py`、`tests/test_governance_config.py`（或新建 `tests/test_staging_config.py`）
   - Steps: 测试（默认关闭；非布尔值报错并含键名）→ 实现
   - Verify: `pytest tests/test_staging_config.py -q` 通过
   - Depends on: 无
-- [ ] 2.2 探索生成后写入暂存；工具只能是内置工具
+- [x] 2.2 探索生成后写入暂存；工具只能是内置工具
   - Files: `src/fractalclaw/agent/factory.py`（`create_runtime_child`、`_resolve_runtime_tools`）、`tests/test_staging_runtime.py`（新）
   - Steps: 测试（开关开启时生成后写入暂存；开关关闭不写入；非内置工具被拒绝并报错含工具名；非暂存行为不变）→ 实现
   - Verify: `pytest tests/test_staging_runtime.py tests/test_factory.py -q` 通过
   - Depends on: 1.1、2.1
-- [ ] 2.3 规划者索引与按名称选择
+- [x] 2.3 规划者索引与按名称选择
   - Files: `src/fractalclaw/agent/base.py`（委派入口与 `SubAgentRequirement` 的可选字段 `stored_agent`）、`src/fractalclaw/agent/factory.py`、`src/fractalclaw/staging/index_view.py`（新）、`tests/test_staging_selection.py`（新）
   - Steps: 测试（索引只含名称、描述、来源；选中后取到完整提示词和工具；计划引用不存在的名称报错；计划中的提示词字段被忽略；未指定时仍按原方式生成）→ 实现
   - Verify: `pytest tests/test_staging_selection.py tests/test_recursive_execution.py -q` 通过
   - Depends on: 1.1、2.2
-- [ ] 2.4 事件记录来源与类型哈希，分组统计
+- [x] 2.4 事件记录来源与类型哈希，分组统计
   - Files: `src/fractalclaw/agent/factory.py`、`src/fractalclaw/monitor/events.py`（只增字段，如需）、`experiments/harness/metrics.py`、`tests/test_staging_metrics.py`（新）
   - Steps: 测试（`agent_spawned` 含 `source` 与 `type_hash`；指标按 builtin、promoted、staged 分组，两类不合并；原有输出格式不变）→ 实现
   - Verify: `pytest tests/test_staging_metrics.py tests/test_experiments.py -q` 通过

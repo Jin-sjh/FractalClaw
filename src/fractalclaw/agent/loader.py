@@ -8,6 +8,7 @@ from typing import Any, Optional
 from dataclasses import dataclass, field
 
 from fractalclaw.common.governance import GovernanceConfig, SecurityConfig
+from fractalclaw.staging.config import StagingConfig
 
 from .harness_config import HarnessConfig
 
@@ -64,6 +65,9 @@ class GlobalSettings:
     })
     security: dict[str, Any] = field(default_factory=lambda: {
         "scrub_subprocess_env": True,
+    })
+    staging: dict[str, Any] = field(default_factory=lambda: {
+        "enabled": False,
     })
 
 
@@ -171,6 +175,7 @@ class ConfigLoader:
             'harness': default_settings.harness,
             'governance': default_settings.governance,
             'security': default_settings.security,
+            'staging': default_settings.staging,
         }
         
         settings_path = self.config_dir / "settings.yaml"
@@ -186,6 +191,7 @@ class ConfigLoader:
         HarnessConfig.from_dict(merged.get('harness'))
         GovernanceConfig.from_dict(merged.get('governance'))
         SecurityConfig.from_dict(merged.get('security'))
+        StagingConfig.from_dict(merged.get('staging'))
 
         self.settings = GlobalSettings(
             llm=merged.get('llm', {}),
@@ -198,6 +204,7 @@ class ConfigLoader:
             harness=merged.get('harness', {}),
             governance=merged.get('governance', {}),
             security=merged.get('security', {}),
+            staging=merged.get('staging', {}),
         )
         
         return self.settings

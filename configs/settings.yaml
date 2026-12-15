@@ -62,3 +62,8 @@ governance:
 # 安全。scrub_subprocess_env 为 true 时，bash 启动子进程前去掉继承环境中名称像密钥的变量。
 security:
   scrub_subprocess_env: true
+
+# 暂存。enabled 为 true 时，legacy 路径探索中生成的 agent 写入 configs/staged_agents/，规划者可按名称选用；
+# 默认关闭，关闭时行为与之前一致。
+staging:
+  enabled: false

@@ -18,6 +18,7 @@ from fractalclaw.monitor.content_store import ContentStore
 from fractalclaw.monitor.events import (
     FALLBACK_OUTPUT,
     FALLBACK_PLAN_PARSE_FAILED,
+    FALLBACK_PLAN_VALIDATION_FAILED,
     FALLBACK_TOOL_ARGS_INVALID_JSON,
     emit_fallback,
 )
@@ -180,6 +181,8 @@ class SubAgentRequirement:
     read_scope: list[str] = field(default_factory=list)
     delegation_allowed: bool = True
     parameters: dict[str, Any] = field(default_factory=dict)
+    # 规划者按名称选用的暂存或已转正 agent；为空时按原方式生成
+    stored_agent: Optional[str] = None
 
 
 @dataclass
@@ -533,9 +536,11 @@ class Agent(ABC):
                 },
             )
             raise ProtocolViolationError("执行者不能派生子节点")
+        spawn_source: dict[str, Any] = {}
         if self._factory and self._workspace_manager and self._workspace_path:
             artifacts = await self._factory.create_runtime_child(self, requirement, depth)
             child = artifacts.agent
+            spawn_source = {"source": artifacts.source, "type_hash": artifacts.type_hash}
 
             from ..scheduler.agent_workspace import WorkDocument
 
@@ -606,6 +611,7 @@ class Agent(ABC):
                 "requirement_agent_type": requirement.agent_type,
                 "requirement_task": requirement.task_description,
                 "parent_agent_id": self._id,
+                **spawn_source,
             },
         )
 
@@ -700,6 +706,20 @@ class Agent(ABC):
         """
         from fractalclaw.llm.response_parser import extract_json_from_llm_response
 
+        index_block = ""
+        if self._factory is not None:
+            index = self._factory.staging_index()
+            if index is not None:
+                from fractalclaw.staging.index_view import render_index
+
+                index_block = (
+                    "\nExisting agents you may reuse by name. To reuse one, set \"stored_agent\" "
+                    "to its id in the agent entry; the system supplies its prompt and tools, "
+                    "so do not write a prompt for it:\n"
+                    + render_index(index)
+                    + "\n"
+                )
+
         prompt = f"""You are a planning assistant. Analyse the task below and decide
 whether it should be split across multiple specialised agents.
 
@@ -717,7 +737,7 @@ Rules:
   frontend component AND a backend API AND a database schema).
 - Answer needs_subagents=false when the task is a single coherent unit of work.
 - Do NOT produce subtasks, dependencies, or JSON schemas — only the agent list.
-
+{index_block}
 Respond with ONLY this JSON (no markdown fences):
 {{
   "needs_subagents": true | false,
@@ -744,11 +764,39 @@ If needs_subagents is false, set "agents" to [].
                 response_preview=(response.content or "")[:200],
             )
             data = {}
-        return {
+        result = {
             "needs_subagents": bool(data.get("needs_subagents", False)),
             "agents": data.get("agents") or [],
             "reasoning": data.get("reasoning", ""),
         }
+        return self._validate_stored_choices(result)
+
+    def _validate_stored_choices(self, result: dict[str, Any]) -> dict[str, Any]:
+        """规划者按名称选用的 agent 必须在索引中；有一个不在索引中，整个计划作废，按不拆分处理。"""
+        if self._factory is None:
+            return result
+        index = self._factory.staging_index()
+        if index is None:
+            return result
+        known = {item.id for item in index}
+        unknown = [
+            str(spec.get("stored_agent"))
+            for spec in result.get("agents") or []
+            if spec.get("stored_agent") and str(spec.get("stored_agent")) not in known
+        ]
+        if unknown:
+            emit_fallback(
+                FALLBACK_PLAN_VALIDATION_FAILED,
+                f"计划引用了索引中不存在的 agent：{', '.join(unknown)}，按不拆分处理",
+                agent=self,
+                task_id=self._trace_task_id(),
+            )
+            return {
+                "needs_subagents": False,
+                "agents": [],
+                "reasoning": result.get("reasoning", ""),
+            }
+        return result
 
     def _plan_phase2_build(
         self,
@@ -798,6 +846,7 @@ If needs_subagents is false, set "agents" to [].
                 write_scope=[],
                 read_scope=[],
                 delegation_allowed=True,
+                stored_agent=str(agent_spec.get("stored_agent") or "") or None,
             )
             requirements.append(req)
 
