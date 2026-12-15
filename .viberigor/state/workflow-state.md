@@ -280,3 +280,4 @@
 - 成功率容差失败只差一次运行（由噪声引起）时，标记为软门（flagged），不直接判不通过。
 - 以上阈值尚未写进代码；`experiments/harness/metrics.py` 的汇总仍按平均数计算，待下一轮实施。
 | S8-2 | v2 根上限 | 实现方案 B：harness.ceiling 静态默认值（restricted、白名单 python、路径为根工作区），v2 编排器把根授权作为 parent 传给 create_executor，I2 在真实上限上运行 | 完成，待用户确认 | 默认值与配置文件一致，新增类型不能放宽；全量测试见提交说明；未写正式提案与规格（属于小变更，待用户决定是否补写变更目录） |
+| S8-3 | 指标与门槛 | metrics 增加每次成功成本的中位数；新增 experiments/harness/gates.py，实现 CP2、CP3 的 pass/fail/soft-flag/insufficient 判断 | 完成，待用户确认 | 成本门按 C2 中位成本 ≤ A 的 60%；CP2 也按 n≥20 判样本不足；成功率软门为差距超出 10 pp 且不超过 1/n；全量测试 761 passed、4 skipped；ruff 1076、mypy 374 与基线一致 |

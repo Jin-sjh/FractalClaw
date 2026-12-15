@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import statistics
 from typing import Any, Iterable, Optional
 
 from .runner import TaskRunResult
@@ -112,6 +113,7 @@ def _v2_metrics(stats_list: list[dict[str, Any]]) -> dict[str, Any]:
 def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, Any]]:
     summary: dict[str, dict[str, Any]] = {}
     v2_stats: dict[str, list[dict[str, Any]]] = {}
+    success_costs: dict[str, list[float]] = {}
     for result in results:
         name = row_name(result.group, getattr(result, "run_class", None))
         if result.v2:
@@ -124,12 +126,16 @@ def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, An
                 "success_rate": 0.0,
                 "total_cost": 0.0,
                 "cost_per_success": None,
+                # 每次成功的成本的中位数（门槛判断用，对离群运行稳健）
+                "median_cost_per_success": None,
                 "total_duration": 0.0,
                 # 价格未知的模型调用次数：大于 0 时成本偏低，需要补 models.yaml 的价格
                 "unknown_cost_calls": 0,
                 "total_tokens": 0,
             },
         )
+        if result.success:
+            success_costs.setdefault(name, []).append(result.cost)
         metrics["tasks"] += 1
         metrics["successes"] += int(result.success)
         metrics["total_cost"] += result.cost
@@ -144,6 +150,8 @@ def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, An
             metrics["total_cost"] / metrics["successes"] if metrics["successes"] else None
         )
     for name, metrics in summary.items():
+        costs = success_costs.get(name)
+        metrics["median_cost_per_success"] = statistics.median(costs) if costs else None
         metrics.update(_v2_metrics(v2_stats.get(name, [])))
     return summary
 
