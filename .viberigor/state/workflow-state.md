@@ -266,4 +266,5 @@
 | S7-5 | 2 CK4 | staging.enabled 默认值 | 用户决定保持关闭（未翻转） | 翻转为开启需另行确认；三次本地提交未推送 |
 | S7-6 | 5 审查 | agent-lifecycle-staging 审查（56355eb..c9030bb）修复 A1、A2、A5、B1、B2、B3、B6 | 完成，待用户确认 | A3、A4 待定；B4 不适用；B5 已核对一致 |
 | S7-7 | 6 规格同步 | 同步 agent-staging（新建）、agent-type-catalog、access-control 到主规格 | 完成，待用户确认 | A3 选 staged 行；A4 选保持关闭时原样；自检通过 |
+| S7-8 | 7 归档 | 归档 agent-lifecycle-staging 到 changes/archive/2026-12-15-agent-lifecycle-staging，写 knowledge.md | 完成 | 13 个任务全部勾选；规格已同步（阶段 6）；全量测试见 verification.md |
 
