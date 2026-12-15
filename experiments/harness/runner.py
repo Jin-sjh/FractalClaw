@@ -50,6 +50,8 @@ class TaskRunResult:
     v2: Optional[dict[str, Any]] = None
     # 运行分类（见 metrics.collect_run_class）：staged、promoted 或 None；旧结果文件为 None
     run_class: Optional[str] = None
+    # 运行中出现操作系统层面的失败（如 0xC0000142，I-010）：这次运行不可用于比较，success 为 False
+    environment_error: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -77,6 +79,17 @@ def _run_finished(events_file: Path) -> dict[str, Any]:
         if event.get("event_type") == "run_finished":
             return event.get("metadata") or {}
     return {}
+
+
+def _environment_in_events(events_file: Path) -> bool:
+    """v2 路径的验收事件里有环境错误（见 orchestrator 的 environment_error）。"""
+    if not events_file.exists():
+        return False
+    return any(
+        event.get("event_type") == "task_verified"
+        and (event.get("metadata") or {}).get("environment_error")
+        for event in load_events(events_file)
+    )
 
 
 def _run_class(events_file: Path) -> Optional[str]:
@@ -139,7 +152,13 @@ class ExperimentRunner:
 
         v2_stats = _v2_stats(events_file)
         run_class = _run_class(events_file)
-        success = evaluation.passed and error is None and run_status not in STOPPED_STATUSES
+        environment_error = evaluation.environment_error or _environment_in_events(events_file)
+        success = (
+            evaluation.passed
+            and error is None
+            and run_status not in STOPPED_STATUSES
+            and not environment_error
+        )
         return TaskRunResult(
             group=group.name,
             task_id=task.id,
@@ -148,6 +167,7 @@ class ExperimentRunner:
             agent_success=agent_success,
             run_status=run_status,
             checks=evaluation.checks,
+            environment_error=environment_error,
             calls=int(totals.get("calls") or 0),
             input_tokens=int(totals.get("input_tokens") or 0),
             output_tokens=int(totals.get("output_tokens") or 0),

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Optional, Sequence, Union
 
 from fractalclaw.common.commands import split_command
+from fractalclaw.common.environment import is_environment_exit
 from fractalclaw.common.redact import is_secret_name, redact, secret_values
 from fractalclaw.tools.builtin.bash import _kill_process_tree, _new_process_group_kwargs
 
@@ -33,11 +34,14 @@ class CheckResult:
     passed: bool
     detail: str
     output: str = ""
+    # 操作系统层面的失败（如 0xC0000142），与产物无关；见 common/environment.py
+    environment: bool = False
 
     def to_dict(self) -> dict[str, object]:
         return {
             "check": self.check,
             "passed": self.passed,
+            "environment": self.environment,
             "detail": self.detail,
             "output": self.output,
         }
@@ -50,6 +54,10 @@ class VerificationResult:
     @property
     def passed(self) -> bool:
         return all(r.passed for r in self.results)
+
+    @property
+    def environment_error(self) -> bool:
+        return any(r.environment for r in self.results)
 
     def failures(self) -> list[CheckResult]:
         return [r for r in self.results if not r.passed]
@@ -134,6 +142,14 @@ async def _run_command_check(check: CommandCheck, root: Path) -> CheckResult:
         raise
 
     output = _tail(raw, secrets)
+    if is_environment_exit(process.returncode):
+        return CheckResult(
+            check.describe(),
+            False,
+            f"环境错误：退出码 {process.returncode:#x}（操作系统层面的失败，不是产物的问题）",
+            output,
+            environment=True,
+        )
     return CheckResult(
         check.describe(), process.returncode == 0, f"退出码 {process.returncode}", output
     )

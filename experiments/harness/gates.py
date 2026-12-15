@@ -39,6 +39,14 @@ def _row(summary: dict[str, dict[str, Any]], group: str) -> Optional[dict[str, A
     return summary.get(group)
 
 
+def _environment_blocked(row: dict[str, Any], group: str) -> Optional[str]:
+    """组里有环境错误作废的运行时，不能判断门槛（I-010）。返回原因，没有则为 None。"""
+    count = row.get("environment_errors") or 0
+    if count:
+        return f"{group} 组有 {count} 次运行因环境错误作废，结果不可用于门槛判断"
+    return None
+
+
 def check_cp2_rate(
     summary: dict[str, dict[str, Any]], group: str, key: str, limit: float, name: str
 ) -> GateResult:
@@ -46,6 +54,9 @@ def check_cp2_rate(
     row = _row(summary, group)
     if row is None:
         return _insufficient(name, f"没有 {group} 组")
+    blocked = _environment_blocked(row, group)
+    if blocked:
+        return _insufficient(name, blocked)
     if row["tasks"] < MIN_RUNS:
         return _insufficient(name, f"{group} 组只有 {row['tasks']} 次运行，需要至少 {MIN_RUNS}")
     value = row.get(key)
@@ -67,6 +78,10 @@ def check_cp3_success(
     a, c = _row(summary, baseline), _row(summary, candidate)
     if a is None or c is None:
         return _insufficient(name, f"缺少 {baseline} 或 {candidate} 组")
+    for group, row in ((baseline, a), (candidate, c)):
+        blocked = _environment_blocked(row, group)
+        if blocked:
+            return _insufficient(name, blocked)
     n = min(a["tasks"], c["tasks"])
     if n < MIN_RUNS:
         return _insufficient(name, f"最少一组只有 {n} 次运行，需要至少 {MIN_RUNS}")
@@ -89,6 +104,10 @@ def check_cp3_cost(
     a, c = _row(summary, baseline), _row(summary, candidate)
     if a is None or c is None:
         return _insufficient(name, f"缺少 {baseline} 或 {candidate} 组")
+    for group, row in ((baseline, a), (candidate, c)):
+        blocked = _environment_blocked(row, group)
+        if blocked:
+            return _insufficient(name, blocked)
     if a["successes"] < MIN_SUCCESSES_FOR_COST or c["successes"] < MIN_SUCCESSES_FOR_COST:
         return _insufficient(
             name,

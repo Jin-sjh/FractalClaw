@@ -131,6 +131,8 @@ def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, An
                 "total_duration": 0.0,
                 # 价格未知的模型调用次数：大于 0 时成本偏低，需要补 models.yaml 的价格
                 "unknown_cost_calls": 0,
+                # 因操作系统层面的失败（I-010）作废的运行数：大于 0 时这一组不可用于门槛判断
+                "environment_errors": 0,
                 "total_tokens": 0,
             },
         )
@@ -141,6 +143,7 @@ def summarize_groups(results: Iterable[TaskRunResult]) -> dict[str, dict[str, An
         metrics["total_cost"] += result.cost
         metrics["total_duration"] += result.duration
         metrics["unknown_cost_calls"] += result.unknown_cost_calls
+        metrics["environment_errors"] += int(bool(getattr(result, "environment_error", False)))
         metrics["total_tokens"] += result.input_tokens + result.output_tokens
     for metrics in summary.values():
         metrics["success_rate"] = (
@@ -169,6 +172,8 @@ def format_table(summary: dict[str, dict[str, Any]]) -> str:
             f"{name:<6}{m['tasks']:>6}{m['successes']:>6}{m['success_rate']:>9.1%}{cost:>12}"
             f"{per_success:>14}{m['total_duration']:>12.1f}{m['total_tokens']:>12}"
         )
+    if any(m.get("environment_errors") for m in summary.values()):
+        lines.append("! 有运行因环境错误作废（如 0xC0000142），相应的组不能用于门槛判断")
     if any(m["unknown_cost_calls"] for m in summary.values()):
         lines.append("* 含价格未知的模型调用，成本偏低；在 configs/models.yaml 补充 pricing 后重跑")
     if any(m.get("v2_small_token_share") is not None for m in summary.values()):

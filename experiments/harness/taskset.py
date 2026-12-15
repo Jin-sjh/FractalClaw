@@ -30,6 +30,7 @@ from typing import Any, Optional
 
 import yaml
 
+from fractalclaw.common.environment import is_environment_exit
 from fractalclaw.common.redact import is_secret_name, redact, secret_values
 
 SPLITS = ("dev", "holdout")
@@ -86,6 +87,11 @@ class TaskSet:
 class EvaluationResult:
     passed: bool
     checks: list[dict[str, Any]] = field(default_factory=list)
+
+    @property
+    def environment_error(self) -> bool:
+        """有验收命令以操作系统错误（如 0xC0000142）结束：这次运行不可用于比较（I-010）。"""
+        return any(c.get("environment") for c in self.checks)
 
 
 def _parse_check(raw: Any, label: str, index: int) -> Check:
@@ -193,6 +199,14 @@ def _evaluate_check(check: Check, workdir: Path) -> dict[str, Any]:
             "check": check.describe(),
             "passed": False,
             "detail": f"超时（{check.timeout:g} 秒）",
+            "output_tail": output,
+        }
+    if is_environment_exit(returncode):
+        return {
+            "check": check.describe(),
+            "passed": False,
+            "environment": True,
+            "detail": f"环境错误：退出码 {returncode:#x}（操作系统层面的失败，不是产物的问题）",
             "output_tail": output,
         }
     return {

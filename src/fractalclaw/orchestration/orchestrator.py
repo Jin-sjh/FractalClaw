@@ -212,6 +212,10 @@ def _inside(path: Path, root: Path) -> bool:
     return True
 
 
+def _environment_failed(attempt: "Attempt") -> bool:
+    return attempt.verification is not None and attempt.verification.environment_error
+
+
 class V2Orchestrator:
     def __init__(
         self,
@@ -334,16 +338,17 @@ class V2Orchestrator:
         agent_type = self.catalog.get(subtask.type)
         last = await self._attempt(outcome, LEVEL_INITIAL, agent_type.id, agent_type.tier, context)
         for _ in range(self.harness.retry_limit):
-            if last.passed:
+            # 操作系统层面的失败（I-010）：修复无法解决，立即停止，不重试、不升级、不接手
+            if last.passed or _environment_failed(last):
                 break
             last = await self._attempt(
                 outcome, LEVEL_RETRY, agent_type.id, agent_type.tier, context,
                 [self._failure_section(last)],
             )
-        if not last.passed and agent_type.tier != "strong":
+        if not last.passed and not _environment_failed(last) and agent_type.tier != "strong":
             self._emit_escalation(subtask, last, LEVEL_ESCALATE)
             last = await self._attempt(outcome, LEVEL_ESCALATE, agent_type.id, "strong", context)
-        if not last.passed:
+        if not last.passed and not _environment_failed(last):
             self._emit_escalation(subtask, last, LEVEL_TAKEOVER)
             last = await self._attempt(
                 outcome, LEVEL_TAKEOVER, GENERIC_TYPE, "strong", context,
@@ -470,6 +475,7 @@ class V2Orchestrator:
                 "model": model.model_id,
                 "passed": attempt.passed,
                 "checks": [r.to_dict() for r in attempt.verification.results],
+                "environment_error": attempt.verification.environment_error,
                 "report_status": attempt.report.get("status"),
             },
         )
