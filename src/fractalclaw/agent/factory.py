@@ -16,7 +16,12 @@ from fractalclaw.memory import MemoryConfig
 from fractalclaw.plan import PlanConfig
 from fractalclaw.tools import ToolConfig
 from fractalclaw.agent.harness_config import HarnessConfig
-from fractalclaw.common.governance import Authorization, GovernanceConfig, SecurityConfig
+from fractalclaw.common.governance import (
+    Authorization,
+    GovernanceConfig,
+    SecurityConfig,
+    check_subset,
+)
 from fractalclaw.tools.base import BaseTool
 from fractalclaw.tools.builtin import get_builtin_tools
 from fractalclaw.monitor.events import FALLBACK_UNKNOWN_TOOL_SKIPPED, emit_fallback
@@ -177,6 +182,7 @@ class AgentFactory:
         *,
         root_config: AgentConfig,
         tier: str,
+        parent_authorization: Optional[Authorization] = None,
     ) -> BaseAgent:
         """按类型定义构造 v2 执行者。
 
@@ -216,15 +222,17 @@ class AgentFactory:
         agent.set_workspace(Path(workspace), None)
         # 授权在 set_workspace 之后用解析过的工作区构造；类型声明命令执行级别和白名单
         resolved = str(Path(workspace).resolve())
-        agent.tools.set_authorization(
-            Authorization(
-                mode=self._build_governance_config().mode,
-                readable=(resolved,),
-                writable=(resolved,),
-                command_level=agent_type.command_level,
-                command_allowlist=agent_type.command_allowlist,
-            )
+        authorization = Authorization(
+            mode=self._build_governance_config().mode,
+            readable=(resolved,),
+            writable=(resolved,),
+            command_level=agent_type.command_level,
+            command_allowlist=agent_type.command_allowlist,
         )
+        # I2：执行者的授权必须是父授权的子集；根节点没有授权对象时不检查
+        if parent_authorization is not None:
+            check_subset(authorization, parent_authorization)
+        agent.tools.set_authorization(authorization)
         return agent
 
     def _build_agent(
