@@ -48,3 +48,5 @@
 2026-12-08 按用户决定，为 tools（read 工具与权限回调）、memory（MarkdownStore、SessionManager）、monitor（事件模型与采集器）补写了特征测试。这些测试在当前代码上通过（写入后读回的缺陷已修复，相关测试去掉了 xfail），满足阶段 3 的“先确认在现有代码上通过，再作为基线”。仍未覆盖的部分见上表。补测试的改动尚未提交。
 
 2026-12-11 small-model-delegation-harness 归档时更新：上表的引用数和状况仍是 2026-12-08 的统计，没有重新统计。该需求为 `agent` 的循环与运行生命周期、`llm.engine` 的重试与用量、`tools` 的超时与 `bash` 进程树、`monitor` 的追踪与 `trace_cli`、`memory` 的 `global_memory_path`、以及仓库根的 `experiments/` 增加了测试。仍然没有的保护：真实模型上的任何行为（该需求的任务 10.1、10.2 未做）；`monitor_server`、`monitor_web`、`tools/mcp`、`tools/skills`、`entry/cli.py`。
+
+2026-12-15 agent-lifecycle-staging 归档时更新：单元测试 727 passed，4 skipped（跳过的是符号链接用例，本账户无创建符号链接权限）；ruff 1076 条错误（基线 1076，本变更未增加）；mypy 374 条错误（基线 374）。新增 staging、review、CLI、暂存子节点授权与端到端相关测试，全部使用脚本化或无模型调用，没有真实模型调用。仍然没有的保护：真实模型上的暂存行为（开关默认关闭，未做真实运行）。
