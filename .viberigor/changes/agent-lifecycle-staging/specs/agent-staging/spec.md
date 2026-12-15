@@ -30,7 +30,7 @@ legacy 路径在探索中生成子 agent 时，系统 SHALL 把该 agent 的配�
 - **THEN** 该字段被忽略，提示词仍由系统按名称取得
 
 ### Requirement: 暂存 agent 的结果单独统计
-暂存 agent 的每次运行结果 SHALL 与已转正 agent 分开记录和统计，统计中两类 SHALL NOT 合并。
+暂存 agent 的每次运行结果 SHALL 与已转正 agent 分开记录和统计，统计中两类 SHALL NOT 合并。同一次运行里既有暂存 agent 又有已转正 agent 时，整次运行计入暂存行。
 
 #### Scenario: 分开统计
 - **GIVEN** 同一次实验中既有暂存 agent 也有已转正 agent 的运行
@@ -103,7 +103,7 @@ legacy 路径在探索中生成子 agent 时，系统 SHALL 把该 agent 的配�
 - **THEN** 生成新的 agent 并暂存
 
 ### Requirement: 探索生成的 agent 只能用内置工具
-探索模式生成的 agent 的工具 SHALL 全部为内置工具。配置引用非内置工具时，生成或转正 SHALL 被拒绝，并指出工具名。
+在开关 staging.enabled 开启时，探索模式生成的 agent 的工具 SHALL 全部为内置工具。配置引用非内置工具时，生成或转正 SHALL 被拒绝，并指出工具名。开关关闭时保持 legacy 原行为，不做此检查。
 
 #### Scenario: 引用非内置工具
 - **WHEN** 生成的配置包含一个非内置工具名
