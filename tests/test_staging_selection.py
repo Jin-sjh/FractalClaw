@@ -90,3 +90,26 @@ def test_no_index_means_no_validation():
     }
     stub = SimpleNamespace(_factory=SimpleNamespace(staging_index=lambda: None))
     assert BaseAgent._validate_stored_choices(stub, result) is result
+
+
+def test_index_keeps_most_recent_staged_when_truncated(tmp_path, monkeypatch):
+    from fractalclaw.staging import index_view
+
+    monkeypatch.setattr(index_view, "MAX_INDEX_ITEMS", 3)
+    store = StagingStore(tmp_path / "staged")
+    old = store.add("old", "旧的", {"system_prompt": "p", "tools": []}, datetime(2026, 1, 1))
+    new = store.add("new", "新的", {"system_prompt": "q", "tools": []}, datetime(2026, 12, 1))
+    store.record_call(old.id, datetime(2026, 12, 14))
+    items = build_index(tmp_path, store)
+    ids = [item.id for item in items]
+    assert ids == [old.id, new.id]  # 按最近调用排序；都在上限内
+    monkeypatch.setattr(index_view, "MAX_INDEX_ITEMS", 1)
+    assert [i.id for i in build_index(tmp_path, store)] == [old.id]
+
+
+def test_planner_names_are_dropped_when_staging_off():
+    spec = {"name": "A", "task": "t", "stored_agent": "anything"}
+    result = {"needs_subagents": True, "reasoning": "r", "agents": [spec]}
+    stub = SimpleNamespace(_factory=SimpleNamespace(staging_index=lambda: None))
+    out = BaseAgent._validate_stored_choices(stub, result)
+    assert out is result and "stored_agent" not in out["agents"][0]

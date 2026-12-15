@@ -39,9 +39,10 @@ def build_index(config_dir: Path, store: Optional[StagingStore]) -> list[IndexIt
             source = SOURCE_BUILTIN if agent_type.id in BUILTIN_TYPE_IDS else SOURCE_PROMOTED
             items.append(IndexItem(agent_type.id, agent_type.description, source))
     if store is not None:
-        for entry in store.entries():
-            if entry.status in (STATUS_STAGED, STATUS_SUBMITTED):
-                items.append(IndexItem(entry.id, entry.description, SOURCE_STAGED))
+        # 暂存项按最近调用（没有调用则按创建时间）倒序，超过上限时保留最近的
+        staged = [e for e in store.entries() if e.status in (STATUS_STAGED, STATUS_SUBMITTED)]
+        staged.sort(key=lambda e: e.last_called_at or e.created_at, reverse=True)
+        items.extend(IndexItem(e.id, e.description, SOURCE_STAGED) for e in staged)
     return items[:MAX_INDEX_ITEMS]
 
 

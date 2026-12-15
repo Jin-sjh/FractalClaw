@@ -45,3 +45,28 @@
 - 符号链接相关用例在本 Windows 账户上仍会跳过（同 m4）。
 - 尚未做真实模型运行：开关默认关闭，翻转为 true 需要用户确认（CK4）。
 
+## 审查（阶段 5，范围 56355eb..c9030bb；只读审查由一个独立代理完成）
+
+| 编号 | 级别 | 问题 | 处理 |
+|---|---|---|---|
+| A1 | WARNING | 相似复用未接入生成路径 | 已修复：`factory._match_reusable` 在生成前用 `best_match` 查找；测试 `test_similar_request_reuses_staged_agent_without_new_entry` |
+| A2 | WARNING | 内置、已转正类型的运行记录哈希为空 | 已修复：取类型文件内容 SHA-256 前 12 位；测试更新为校验该哈希 |
+| A3 | WARNING | 同一运行同时用到暂存与转正 agent 时只计入 staged；builtin 不单独分组 | 未改。按规格“两类不合并”，同一运行两者都用到时归入 staged 行，属于已知限制，见下方待定项 |
+| A4 | WARNING | 非内置工具检查只在开关开启时执行 | 未改，见下方待定项：开关关闭时 legacy 行为与之前一致 |
+| A5 | WARNING | 开关关闭时计划里的 stored_agent 仍会被查找 | 已修复：`_validate_stored_choices` 在索引为空时去掉 stored_agent；测试 `test_planner_names_are_dropped_when_staging_off` |
+| B1 | WARNING | 清理过的项再次生成不恢复配置，选用时抛原始 FileNotFoundError | 已修复：`store.add` 恢复配置并回到暂存状态，元数据保留；选用已清理项抛 StagingError；测试两条 |
+| B2 | WARNING | 已转正项再次提交会被改回 submitted | 已修复：`submit` 只接受 staged 状态；测试两条 |
+| B3 | WARNING | 索引按插入顺序截断，不是最近调用优先 | 已修复：暂存项按最近调用（无则创建时间）倒序；测试 `test_index_keeps_most_recent_staged_when_truncated` |
+| B4 | WARNING（条件性） | index.json 读改写无锁，可能丢更新 | 不适用：experiments 没有并行运行，运行时的读改写之间没有 await，同一进程内不会交错 |
+| B5 | WARNING（待确认） | 运行时与 CLI 的配置目录可能不一致 | 已核对：运行时 `main.py` 用 `PROJECT_ROOT/configs`，CLI 也用它，一致 |
+| B6 | SUGGESTION | 类型目录加载的 CatalogError 未包装 | 已修复：包装为 StagingError，指出类型目录无法加载 |
+| - | - | metrics 与 runner 的 row_name、run_class 逻辑 | 审查未发现错误 |
+| - | - | 路径越界审计（MODIFIED 规格） | 本变更没有改动工具层的路径判定，现有测试通过；未额外核对 |
+
+修复后：全量 `pytest tests/ -q` 727 passed, 4 skipped；ruff 1076（基线 1076）；mypy 374（基线 374）。
+
+## 待定项（需要用户在阶段 6 前决定）
+
+- A3：同一运行同时用到暂存与转正 agent 时的统计归属。现在归入 staged 行。是否要拆成两个统计行，或保持现状。
+- A4：开关关闭时是否也禁止非内置工具。现在开关关闭时保持 legacy 原行为；如果要求无条件执行，需要改变关闭状态下的行为。
+

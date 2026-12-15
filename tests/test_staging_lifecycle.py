@@ -88,3 +88,24 @@ def test_clean_is_explicit_only():
 
     src = inspect.getsource(lifecycle)
     assert "Thread" not in src and "schedule" not in src
+
+
+def test_submit_again_after_approved_is_refused(store):
+    from fractalclaw.staging.store import STATUS_APPROVED
+
+    for _ in range(3):
+        mark(store, eid(store), "ok", NOW)
+    submit(store, eid(store), NOW)
+    entry = store.get(eid(store))
+    entry.status = STATUS_APPROVED
+    store.update(entry)
+    with pytest.raises(LifecycleError, match="不能再次提交"):
+        submit(store, eid(store), NOW)
+
+
+def test_submit_twice_is_refused(store):
+    for _ in range(3):
+        mark(store, eid(store), "ok", NOW)
+    submit(store, eid(store), NOW)
+    with pytest.raises(LifecycleError, match="不能再次提交"):
+        submit(store, eid(store), NOW)

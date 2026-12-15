@@ -43,6 +43,8 @@ def submit(store: StagingStore, agent_id: str, now: datetime) -> StagedEntry:
     entry = store.get(agent_id)
     if entry.status == STATUS_CLEARED:
         raise LifecycleError(f"{agent_id} 的配置已被清理，不能提交")
+    if entry.status != STATUS_STAGED:
+        raise LifecycleError(f"{agent_id} 当前状态为 {entry.status}，不能再次提交")
     count = ok_marks_in_window(entry, now)
     if count < PROMOTE_THRESHOLD:
         raise LifecycleError(

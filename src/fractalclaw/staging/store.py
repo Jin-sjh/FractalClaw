@@ -90,9 +90,17 @@ class StagingStore:
         content = yaml.safe_dump(config, allow_unicode=True, sort_keys=True)
         agent_id = make_id(name, content)
         data = self._read_index()
-        if agent_id in data:
-            return StagedEntry(**data[agent_id])
         self.root.mkdir(parents=True, exist_ok=True)
+        if agent_id in data:
+            existing = StagedEntry(**data[agent_id])
+            if existing.status == STATUS_CLEARED:
+                # 同内容再次生成：配置文件被清理过，恢复配置并回到暂存状态，元数据保留
+                self.config_path(agent_id).write_text(content, encoding="utf-8")
+                existing.status = STATUS_STAGED
+                existing.cleared_at = None
+                self._save(existing)
+                return existing
+            return existing
         self.config_path(agent_id).write_text(content, encoding="utf-8")
         entry = StagedEntry(
             id=agent_id,

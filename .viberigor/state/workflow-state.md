@@ -264,4 +264,5 @@
 | S7-3 | 2 方案 | design.md、tasks.md（4 组 17 个任务，3 个检查点 + 开关 CK4） | 完成，待确认 | 开关 staging.enabled 默认 false，翻转前需确认；清理与审核均为显式命令，无常驻进程 |
 | S7-4 | 2 实施 | agent-lifecycle-staging 1.1-4.2 全部完成（开关默认关闭） | 完成，待确认 CK4 | 全量 720 passed；ruff 1076、mypy 374 与基线一致；未做真实模型运行 |
 | S7-5 | 2 CK4 | staging.enabled 默认值 | 用户决定保持关闭（未翻转） | 翻转为开启需另行确认；三次本地提交未推送 |
+| S7-6 | 5 审查 | agent-lifecycle-staging 审查（56355eb..c9030bb）修复 A1、A2、A5、B1、B2、B3、B6 | 完成，待用户确认 | A3、A4 待定；B4 不适用；B5 已核对一致 |
 

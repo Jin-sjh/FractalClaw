@@ -166,7 +166,10 @@ def test_select_catalog_type_uses_type_prompt(tmp_path):
             parent, requirement(name="Coder", stored="research"), depth=1
         )
         assert artifacts.source == "builtin"
-        assert artifacts.type_hash == ""
+        import hashlib
+
+        digest = hashlib.sha256((config_dir / "agent_types" / "research.yaml").read_bytes())
+        assert artifacts.type_hash == digest.hexdigest()[:12]
         assert artifacts.config["system_prompt"]
 
     asyncio.run(_run())
@@ -211,3 +214,39 @@ def test_agent_spawned_event_carries_source_and_hash(tmp_path):
     meta = spawned[-1].metadata
     assert meta["source"] == "staged"
     assert len(meta["type_hash"]) == 12
+
+
+def test_similar_request_reuses_staged_agent_without_new_entry(tmp_path):
+    config_dir, factory, wm, asyncio = build(tmp_path, enabled=True)
+
+    async def _run():
+        parent = await make_parent(factory, wm)
+        first = await factory.create_runtime_child(parent, requirement(), depth=1)
+        second = await factory.create_runtime_child(
+            parent, requirement(name="Again"), depth=1
+        )
+        assert second.source == "staged"
+        assert second.staged_id == first.staged_id
+        assert len(StagingStore(config_dir / "staged_agents").entries()) == 1
+
+    asyncio.run(_run())
+
+
+def test_selecting_cleared_agent_is_a_staging_error(tmp_path):
+    from fractalclaw.staging.store import STATUS_CLEARED
+
+    config_dir, factory, wm, asyncio = build(tmp_path, enabled=True)
+
+    async def _run():
+        parent = await make_parent(factory, wm)
+        first = await factory.create_runtime_child(parent, requirement(), depth=1)
+        store = StagingStore(config_dir / "staged_agents")
+        entry = store.get(first.staged_id)
+        entry.status = STATUS_CLEARED
+        store.update(entry)
+        with pytest.raises(StagingError, match="已被清理"):
+            await factory.create_runtime_child(
+                parent, requirement(name="X", stored=first.staged_id), depth=1
+            )
+
+    asyncio.run(_run())

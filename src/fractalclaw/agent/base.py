@@ -777,6 +777,10 @@ If needs_subagents is false, set "agents" to [].
             return result
         index = self._factory.staging_index()
         if index is None:
+            # 开关关闭：不接受按名称选用，去掉模型写的 stored_agent
+            for spec in result.get("agents") or []:
+                if isinstance(spec, dict):
+                    spec.pop("stored_agent", None)
             return result
         known = {item.id for item in index}
         unknown = [

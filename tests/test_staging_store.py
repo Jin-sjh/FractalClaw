@@ -52,3 +52,20 @@ def test_cleared_keeps_metadata_only(tmp_path):
 def test_unknown_id(tmp_path):
     with pytest.raises(KeyError):
         StagingStore(tmp_path / "staged").get("nope")
+
+
+def test_regenerating_cleared_content_restores_config(tmp_path):
+    store = StagingStore(tmp_path / "staged")
+    e = store.add("helper", "d", cfg(), NOW)
+    store.record_call(e.id, NOW)
+    cleared = store.get(e.id)
+    cleared.status = STATUS_CLEARED
+    cleared.cleared_at = NOW.isoformat()
+    store.update(cleared)
+    store.config_path(e.id).unlink()
+
+    again = store.add("helper", "d", cfg(), NOW)
+    assert again.id == e.id
+    assert again.status == "staged" and again.cleared_at is None
+    assert again.call_count == 1  # 元数据保留
+    assert store.config_path(e.id).exists()

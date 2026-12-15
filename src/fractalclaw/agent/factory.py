@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -491,6 +492,10 @@ class AgentFactory:
             raise RuntimeError("Parent agent must be bound to a workspace before delegating")
 
         staging_config = self._build_staging_config()
+        if staging_config.enabled and not requirement.stored_agent:
+            reusable = self._match_reusable(requirement)
+            if reusable is not None:
+                requirement = replace(requirement, stored_agent=reusable)
         stored: Optional[dict[str, Any]] = None
         source = SOURCE_GENERATED
         type_hash_value = ""
@@ -576,6 +581,14 @@ class AgentFactory:
             )
         )
 
+    def _match_reusable(self, requirement: SubAgentRequirement) -> Optional[str]:
+        """生成之前先找描述相似的暂存或已转正 agent；找到则复用，不再生成。"""
+        from fractalclaw.staging.match import best_match
+
+        index = build_index(self.loader.config_dir, self._staging_store())
+        candidates = [(item.id, item.description) for item in index]
+        return best_match(one_line(requirement.task_description), candidates)
+
     def staging_index(self) -> Optional[list[IndexItem]]:
         """开关开启时返回规划者可见的索引，关闭时返回 None。"""
         if not self._build_staging_config().enabled:
@@ -587,27 +600,37 @@ class AgentFactory:
         name: str,
     ) -> tuple[dict[str, Any], str, str, Optional[str]]:
         """按名称取暂存或类型目录中的 agent：返回 (载荷, 来源, 类型哈希, 暂存标识)。"""
+        from fractalclaw.orchestration.catalog import CatalogError, load_catalog
+        from fractalclaw.staging.store import STATUS_CLEARED
+
         store = self._staging_store()
         try:
             entry = store.get(name)
         except KeyError:
             entry = None
         if entry is not None:
-            return store.read_config(name), "staged", type_hash(entry), name
+            if entry.status == STATUS_CLEARED:
+                raise StagingError(f"{name} 的配置已被清理，不能选用；同样需求会重新生成")
+            try:
+                return store.read_config(name), "staged", type_hash(entry), name
+            except FileNotFoundError as exc:
+                raise StagingError(f"{name} 的配置文件缺失：{exc}") from exc
         types_dir = self.loader.config_dir / "agent_types"
-        from fractalclaw.orchestration.catalog import load_catalog
-
-        catalog = load_catalog(types_dir) if types_dir.is_dir() else None
+        try:
+            catalog = load_catalog(types_dir) if any(types_dir.glob("*.yaml")) else None
+        except CatalogError as exc:
+            raise StagingError(f"类型目录无法加载：{exc}") from exc
         if catalog is not None and name in catalog.types:
             agent_type = catalog.types[name]
             source = "builtin" if name in BUILTIN_TYPE_IDS else "promoted"
+            digest = hashlib.sha256((types_dir / f"{name}.yaml").read_bytes()).hexdigest()[:12]
             payload = {
                 "system_prompt": agent_type.prompt_template,
                 "tools": agent_type.tools,
                 "command_level": agent_type.command_level,
                 "command_allowlist": list(agent_type.command_allowlist),
             }
-            return payload, source, "", None
+            return payload, source, digest, None
         raise StagingError(f"索引中没有名称为 {name!r} 的 agent")
 
     @staticmethod
