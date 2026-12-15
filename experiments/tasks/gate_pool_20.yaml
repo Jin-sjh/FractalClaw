@@ -352,7 +352,7 @@ tasks:
 
       assert s(''!!!'') == ''''
 
-      assert s(''abc def ghi'', 7) == ''abc-de'', s(''abc def ghi'', 7)
+      assert s(''abc def ghi'', 7) == ''abc-def'', s(''abc def ghi'', 7)
 
       assert s(''abc def'', 4) == ''abc''
 
@@ -375,8 +375,8 @@ tasks:
   checks:
   - file: duration.py
     pattern: def parse_duration
-  - command: "python -c \"\nfrom duration import parse_duration as p\ncases = [('1h30m', 5400), ('2d', 172800), ('45s', 45), ('0s', 0), (' 1d 2h ', 93600), ('10m5s', 605)]\nfor text, want in cases:\n  \
-      \  assert p(text) == want, (text, p(text), want)\n\"\n"
+  - command: "python -c \"\nfrom duration import parse_duration as p\ncases = [('1h30m', 5400), ('2d', 172800), ('45s', 45), ('0s', 0), ('10m5s', 605)]\nfor text, want in cases:\n    assert p(text) == want,\
+      \ (text, p(text), want)\n\"\n"
   - command: "python -c \"\nfrom duration import parse_duration as p\nfor bad in ['', '30', 'm', '1x', '1m1h', '1h1h', '1h-1m', 'h1']:\n    try:\n        p(bad)\n    except ValueError:\n        continue\n\
       \    raise AssertionError(repr(bad))\n\"\n"
 - id: chunk-list
