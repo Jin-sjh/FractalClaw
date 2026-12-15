@@ -53,6 +53,10 @@ harness:
   command_allowlist:     # v2：验收命令允许的可执行文件
     - python
     - pytest
+  ceiling:               # v2：根节点授权上限（I2）。执行者授权必须不超过它；静态值，新增类型不会放宽它
+    command_level: restricted
+    command_allowlist:
+      - python
 
 # 治理。mode 只对 v2 路径的执行者生效：audit 只记录越界访问，enforce 拒绝越界的文件访问并按类型限制命令执行。
 # legacy 路径的节点任何取值下都只审计。受限的命令执行不是沙箱。

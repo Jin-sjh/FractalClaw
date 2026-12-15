@@ -22,6 +22,7 @@ from typing import TYPE_CHECKING, Any, Optional, Union
 
 from fractalclaw.agent.base import AgentContext as AgentContextType
 from fractalclaw.agent.harness_config import HarnessConfig
+from fractalclaw.common.governance import Authorization
 from fractalclaw.common.run_context import RunStopped
 from fractalclaw.llm.engine import LLMEngine
 from fractalclaw.monitor.events import (
@@ -419,7 +420,12 @@ class V2Orchestrator:
             )
         brief = self.render_brief(subtask, extra_sections or [])
         executor = self._factory().create_executor(
-            agent_type, model, workspace, root_config=self.agent.config, tier=tier
+            agent_type,
+            model,
+            workspace,
+            root_config=self.agent.config,
+            tier=tier,
+            parent_authorization=self._root_authorization(),
         )
         self.agent.add_child(executor)
         run_context = self.agent._run_context
@@ -472,6 +478,18 @@ class V2Orchestrator:
     def _checks_for(self, subtask: Subtask) -> list[AnyCheck]:
         defaults = self.catalog.get(subtask.type).default_checks_for(subtask.outputs)
         return [*subtask.all_checks(), *defaults]
+
+    def _root_authorization(self) -> Authorization:
+        """根节点的授权上限：路径为根工作区，命令级别与白名单取自 harness.ceiling（静态配置）。"""
+        ceiling = self.harness.ceiling
+        root = str(Path(self.root_workspace).resolve())
+        return Authorization(
+            mode=self._factory()._build_governance_config().mode,
+            readable=(root,),
+            writable=(root,),
+            command_level=ceiling.command_level,
+            command_allowlist=ceiling.command_allowlist,
+        )
 
     def _factory(self) -> Any:
         factory = getattr(self.agent, "_factory", None)
