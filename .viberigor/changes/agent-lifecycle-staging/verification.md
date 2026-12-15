@@ -31,7 +31,7 @@
 - 4.1 `tests/test_staging_e2e.py`：legacy 生成并暂存 → 三次可用标记 → 提交 → 批准转正 → 类型目录可加载 → v2 执行者的工具与类型声明完全一致、授权为 restricted。全程脚本化，没有真实模型调用，没有花费。
 - `tests/test_staging_runtime.py::test_agent_spawned_event_carries_source_and_hash`：agent_spawned 事件的 metadata 含 source（staged）与 12 位 type_hash。
 
-全量 `pytest tests/ -q`：720 passed, 4 skipped（跳过的是符号链接用例）。ruff 1076（基线 1076）；mypy 374（基线 374）。CK3 通过；CK4（staging.enabled 翻转为 true）未做，需要用户确认。
+全量 `pytest tests/ -q`：720 passed, 4 skipped（跳过的是符号链接用例）。ruff 1076（基线 1076）；mypy 374（基线 374）。CK3 通过；CK4：用户决定保持 staging.enabled 默认关闭，未翻转。
 
 ## 已知缺口（实现时确认的边界）
 

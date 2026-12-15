@@ -263,4 +263,5 @@
 | S7-2 | 2 方案 | 规格变更（三份：agent-staging 新建、agent-type-catalog 与 access-control 修改） | 完成，待确认 | 每项需求都有 WHEN/THEN 场景。access-control 的修改：legacy 上的非暂存节点仍只审计；暂存 agent 的 bash 受限 |
 | S7-3 | 2 方案 | design.md、tasks.md（4 组 17 个任务，3 个检查点 + 开关 CK4） | 完成，待确认 | 开关 staging.enabled 默认 false，翻转前需确认；清理与审核均为显式命令，无常驻进程 |
 | S7-4 | 2 实施 | agent-lifecycle-staging 1.1-4.2 全部完成（开关默认关闭） | 完成，待确认 CK4 | 全量 720 passed；ruff 1076、mypy 374 与基线一致；未做真实模型运行 |
+| S7-5 | 2 CK4 | staging.enabled 默认值 | 用户决定保持关闭（未翻转） | 翻转为开启需另行确认；三次本地提交未推送 |
 
