@@ -116,3 +116,21 @@ def evaluate_cp2(summary: dict[str, dict[str, Any]], group: str = "C2") -> list[
 
 def evaluate_cp3(summary: dict[str, dict[str, Any]]) -> list[GateResult]:
     return [check_cp3_success(summary), check_cp3_cost(summary)]
+
+
+def evaluate_present(summary: dict[str, dict[str, Any]]) -> list[GateResult]:
+    """只评估汇总里存在的门：有 C2 组才算 CP2，有 A 与 C2 组才算 CP3。其余不出现。"""
+    results: list[GateResult] = []
+    if "C2" in summary:
+        results.extend(evaluate_cp2(summary, "C2"))
+    if "A" in summary and "C2" in summary:
+        results.extend(evaluate_cp3(summary))
+    return results
+
+
+def format_gates(results: list[GateResult]) -> str:
+    if not results:
+        return ""
+    lines = ["\n门槛判断（CP2 / CP3）："]
+    lines.extend(f"  {r.name:<18}{r.verdict:<14}{r.detail}" for r in results)
+    return "\n".join(lines)

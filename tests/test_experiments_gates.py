@@ -121,3 +121,18 @@ def test_cp3_cost_insufficient_under_five_successes():
 def test_evaluate_cp3_returns_both_gates():
     names = [r.name for r in evaluate_cp3(_summary(_row(20, 16), _row(20, 16)))]
     assert names == ["CP3-success", "CP3-cost"]
+
+
+# ---- 汇总中存在哪些组，才评估哪些门
+
+
+def test_evaluate_present_skips_missing_groups():
+    from experiments.harness.gates import evaluate_present, format_gates
+
+    assert evaluate_present({"A": _row(20, 16)}) == []
+    only_c2 = evaluate_present({"C2": _row(20, 16, v2_generic_rate=0.1, v2_plan_failure_rate=0.0)})
+    assert [r.name for r in only_c2] == ["CP2-generic", "CP2-plan-failure"]
+    full = evaluate_present(_summary(_row(20, 16, median=1.0), _row(20, 16, median=0.5)))
+    assert [r.name for r in full] == ["CP2-generic", "CP2-plan-failure", "CP3-success", "CP3-cost"]
+    assert "CP3-success" in format_gates(full)
+    assert format_gates([]) == ""

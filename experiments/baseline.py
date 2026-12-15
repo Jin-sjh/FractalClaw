@@ -20,6 +20,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional
 
+from experiments.harness.gates import evaluate_present, format_gates
 from experiments.harness.groups import GroupConfig, apply_group, load_groups
 from experiments.harness.metrics import format_table, summarize_groups
 from experiments.harness.runner import AgentBuilder, ExperimentRunner
@@ -148,6 +149,7 @@ async def run_baseline(
     runner = ExperimentRunner(groups, agent_builder or build_real_agent, work_dir)
     results = await runner.run(tasks, group_names)
     metrics = summarize_groups(results)
+    gates = evaluate_present(metrics)
 
     output_dir.mkdir(parents=True, exist_ok=True)
     result_file = output_dir / f"{stamp}.json"
@@ -158,6 +160,9 @@ async def run_baseline(
                 "taskset": {"name": taskset.name, "source": taskset.source, "split": args.split},
                 "groups": {name: groups.groups[name].to_dict() for name in group_names},
                 "metrics": metrics,
+                "gates": [
+                    {"name": g.name, "verdict": g.verdict, "detail": g.detail} for g in gates
+                ],
                 "results": [r.to_dict() for r in results],
             },
             ensure_ascii=False,
@@ -166,6 +171,7 @@ async def run_baseline(
         encoding="utf-8",
     )
     print(format_table(metrics))
+    print(format_gates(gates))
     print(f"\n结果文件：{result_file}")
     return 0
 
